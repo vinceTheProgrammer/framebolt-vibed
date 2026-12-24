@@ -72,8 +72,6 @@ jobs:
     uses: ./.github/workflows/build-android-debug.yml
   build-android-debug-universal:
     uses: ./.github/workflows/build-android-debug-universal.yml
-  # Not in the release job's `needs` yet: add it there once it has gone green,
-  # so the unsigned .ipa is attached to releases.
   build-ios:
     uses: ./.github/workflows/build-ios.yml
 
@@ -83,7 +81,17 @@ jobs:
     runs-on: ubuntu-22.04
 
     # Only publish from main; dev pushes and PRs just build and upload artifacts.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    #
+    # The macOS/iOS jobs are optional: GitHub's hosted macOS runners are often
+    # out of capacity ("The job was not acquired by Runner of type hosted even
+    # after multiple attempts"), which is outside our control. The release
+    # still goes out with every other platform; the "Check required builds"
+    # step enforces that those succeeded. retry-unstarted-jobs.yml re-runs the
+    # jobs that never got a runner, which re-runs this job too, and the upload
+    # step then adds the missing macOS/iOS assets to the existing release.
+    if: >-
+      always() && !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     needs:
       - build-deb-x64
@@ -106,15 +114,42 @@ jobs:
       - build-windows-installer-arm64
       - build-windows-msi-x64
       - build-windows-msi-arm64
-      - build-macos-arm
-      - build-macos-intel
       - build-android-debug
       - build-android-debug-universal
+      # Optional (see above)
+      - build-macos-arm
+      - build-macos-intel
+      - build-ios
 
     permissions:
       contents: write
 
     steps:
+      - name: Check required builds
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          optional = {"build-macos-arm", "build-macos-intel", "build-ios"}
+          needs = json.loads(os.environ["NEEDS"])
+
+          failed = sorted(j for j, n in needs.items() if j not in optional and n["result"] != "success")
+          missing = sorted(j for j, n in needs.items() if j in optional and n["result"] != "success")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for job in missing:
+                  print(f"::warning::{job} did not succeed ({needs[job]['result']}); its assets are not in this release yet.")
+                  summary.write(f"- {job}: {needs[job]['result']} (optional, assets missing)\n")
+              for job in failed:
+                  print(f"::error::Required job {job} did not succeed ({needs[job]['result']}).")
+                  summary.write(f"- {job}: {needs[job]['result']} (required)\n")
+
+          if failed:
+              raise SystemExit(1)
+          PY
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -131,14 +166,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            echo "Release v${VERSION} already exists; bump the workspace version to publish a new one."
+            echo "Release v${VERSION} already exists; only assets it is missing will be added."
+            echo "Bump the workspace version to publish a new release."
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Download release artifacts
-        if: steps.exists.outputs.exists == 'false'
         uses: actions/download-artifact@v8
         with:
            path: release-artifacts
@@ -146,7 +181,6 @@ jobs:
            merge-multiple: true
 
       - name: Remove intermediate Windows files
-        if: steps.exists.outputs.exists == 'false'
         shell: bash
         run: |
           # Remove Windows runtime DLLs accidentally included in the release artifacts
@@ -172,6 +206,26 @@ jobs:
             release-artifacts/* \
             --title "Framebolt v${VERSION}" \
             --generate-notes
+
+      - name: Add missing assets to existing release
+        if: steps.exists.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Never replace assets that are already published; only fill gaps
+          # (e.g. macOS/iOS builds that didn't get a runner the first time).
+          existing="$(gh release view "v${VERSION}" --json assets --jq '.assets[].name')"
+
+          for file in release-artifacts/*; do
+            name="$(basename "$file")"
+            if grep -Fxq "$name" <<< "$existing"; then
+              echo "Already published: $name"
+            else
+              echo "Uploading missing asset: $name"
+              gh release upload "v${VERSION}" "$file"
+            fi
+          done
 
   package-aur:
     needs:

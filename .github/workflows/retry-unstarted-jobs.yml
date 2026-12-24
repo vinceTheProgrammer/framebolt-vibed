@@ -1,0 +1,100 @@
+name: Retry unstarted jobs
+
+# GitHub's hosted macOS runners regularly run out of capacity, and the job then
+# fails with "The job was not acquired by Runner of type hosted even after
+# multiple attempts" without ever starting. That is outside our control, so
+# when a "Build and Release" run fails *only* because of jobs that never got a
+# runner, re-run those failed jobs (GitHub also re-runs the jobs that depend on
+# them, e.g. the release job, which then adds the missing assets).
+#
+# Real build failures (any failed job that actually started) are never retried.
+
+on:
+  workflow_run:
+    workflows: ["Build and Release"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Retry jobs that never got a runner
+    if: github.event.workflow_run.conclusion == 'failure'
+    timeout-minutes: 240
+    runs-on: ubuntu-latest
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      # Total attempts of the build run, including the original one.
+      MAX_ATTEMPTS: '3'
+      # Give the macOS pool a moment before asking again.
+      RETRY_DELAY_SECONDS: '300'
+
+    steps:
+      - name: Re-run unstarted jobs
+        run: |
+          set -euo pipefail
+
+          # Prints the names of the failed jobs in the run's latest attempt and
+          # exits 0 only if every one of them never started (no runner, no steps).
+          only_unstarted_failures() {
+            local attempt="$1"
+
+            gh api --paginate \
+              "repos/${GH_REPO}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" \
+              --jq '.jobs[]' |
+            python3 -c '
+          import json, sys
+
+          jobs = [json.loads(line) for line in sys.stdin if line.strip()]
+          failed = [j for j in jobs if j["conclusion"] == "failure"]
+
+          def unstarted(job):
+              return not job.get("runner_name") and not job.get("steps")
+
+          for job in failed:
+              kind = "never started" if unstarted(job) else "FAILED AFTER STARTING"
+              name = job["name"]
+              print(f"  {name}: {kind}")
+
+          sys.exit(0 if failed and all(unstarted(j) for j in failed) else 1)
+          '
+          }
+
+          while true; do
+            attempt="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" --jq '.run_attempt')"
+            conclusion="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" --jq '.conclusion')"
+
+            echo "Run ${RUN_ID}, attempt ${attempt}: ${conclusion}"
+
+            if [[ "$conclusion" != "failure" ]]; then
+              echo "Nothing to retry."
+              exit 0
+            fi
+
+            echo "Failed jobs:"
+            if ! only_unstarted_failures "$attempt"; then
+              echo "At least one job failed after it started; that's a real failure, not retrying."
+              exit 0
+            fi
+
+            if (( attempt >= MAX_ATTEMPTS )); then
+              echo "::warning::Jobs still could not get a runner after ${attempt} attempts; giving up."
+              exit 0
+            fi
+
+            echo "Waiting ${RETRY_DELAY_SECONDS}s, then re-running the failed jobs..."
+            sleep "$RETRY_DELAY_SECONDS"
+
+            gh run rerun "$RUN_ID" --failed
+
+            # Re-runs requested with GITHUB_TOKEN don't trigger this workflow
+            # again, so wait for the new attempt here and check it ourselves.
+            until [[ "$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" --jq '.run_attempt')" -gt "$attempt" ]]; do
+              sleep 10
+            done
+            gh run watch "$RUN_ID" --interval 60 > /dev/null || true
+          done
