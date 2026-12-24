@@ -38,8 +38,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Prints the names of the failed jobs in the run's latest attempt and
+          # Prints the jobs that didn't succeed in the run's latest attempt and
           # exits 0 only if every one of them never started (no runner, no steps).
+          # Jobs that were never acquired by a runner end up "cancelled" (not
+          # "failure"), so both count; a run cancelled by a person has run
+          # conclusion "cancelled" and never gets here.
           only_unstarted_failures() {
             local attempt="$1"
 
@@ -50,13 +53,14 @@ jobs:
           import json, sys
 
           jobs = [json.loads(line) for line in sys.stdin if line.strip()]
-          failed = [j for j in jobs if j["conclusion"] == "failure"]
+          failed = [j for j in jobs if j["conclusion"] in ("failure", "cancelled", "timed_out")]
 
           def unstarted(job):
               return not job.get("runner_name") and not job.get("steps")
 
           for job in failed:
-              kind = "never started" if unstarted(job) else "FAILED AFTER STARTING"
+              result = job["conclusion"]
+              kind = "never started" if unstarted(job) else f"{result} after starting"
               name = job["name"]
               print(f"  {name}: {kind}")
 
