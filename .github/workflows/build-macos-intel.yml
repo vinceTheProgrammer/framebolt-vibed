@@ -5,14 +5,21 @@ jobs:
   build-macos-intel:
     name: Build & Package MacOS (Intel)
     timeout-minutes: 60
-    runs-on: macos-26-intel
+    # Cross-compiled on Apple Silicon: Homebrew no longer ships Intel bottles
+    # and GitHub is retiring the Intel macOS runners. GStreamer comes from the
+    # official universal GStreamer.framework instead of Homebrew.
+    runs-on: macos-26
+    env:
+      GST_PREFIX: /Library/Frameworks/GStreamer.framework/Versions/1.0
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
       - name: Install GStreamer
-        run: brew install gstreamer
+        run: |
+          ./scripts/macos/install_gstreamer_framework.sh
+          command -v pkg-config >/dev/null || brew install pkgconf
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -21,6 +28,9 @@ jobs:
           target: x86_64-apple-darwin
 
       - name: Build Framebolt (x86_64)
+        env:
+          PKG_CONFIG_ALLOW_CROSS: '1'
+          PKG_CONFIG_LIBDIR: ${{ env.GST_PREFIX }}/lib/pkgconfig
         run: |
           cargo build --bin framebolt \
             --release \
@@ -30,7 +40,11 @@ jobs:
         run: ./scripts/macos/create_app_bundle.sh x86_64-apple-darwin
 
       - name: Bundle GStreamer
-        run: ./scripts/macos/bundle_gstreamer.sh
+        env:
+          BUNDLE_ARCH: x86_64
+        run: |
+          ./scripts/macos/bundle_gstreamer.sh
+          lipo -archs target/release/framebolt.app/Contents/MacOS/framebolt
 
       - name: Get version
         id: version

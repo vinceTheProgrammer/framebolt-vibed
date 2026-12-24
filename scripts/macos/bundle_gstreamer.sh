@@ -20,18 +20,45 @@ if [[ ! -f "$APP_BIN" ]]; then
     exit 1
 fi
 
-# Ask Homebrew for the actual GStreamer installation prefix.
+# Where GStreamer comes from:
 #
-# This avoids hard-coding paths such as:
-#   /opt/homebrew/Cellar/gstreamer/1.28.6_3
+# - Default: Homebrew. Ask it for the actual GStreamer prefix (avoids
+#   hard-coding /opt/homebrew/Cellar/gstreamer/<version>), and search the
+#   whole Homebrew prefix for GStreamer's dependencies.
+# - GST_PREFIX set (e.g. the official GStreamer.framework at
+#   /Library/Frameworks/GStreamer.framework/Versions/1.0): everything,
+#   dependencies included, lives under that prefix.
 #
-# and also works when Homebrew updates GStreamer.
-if ! command -v brew >/dev/null 2>&1; then
-    echo "ERROR: Homebrew was not found."
-    exit 1
+# BUNDLE_ARCH (e.g. x86_64) thins universal dylibs down to that architecture
+# so a single-arch app doesn't ship both slices.
+if [[ -n "${GST_PREFIX:-}" ]]; then
+    SEARCH_ROOT="$GST_PREFIX"
+else
+    if ! command -v brew >/dev/null 2>&1; then
+        echo "ERROR: Homebrew was not found and GST_PREFIX is not set."
+        exit 1
+    fi
+
+    GST_PREFIX="$(brew --prefix gstreamer)"
+    SEARCH_ROOT="$(brew --prefix)"
 fi
 
-GST_PREFIX="$(brew --prefix gstreamer)"
+BUNDLE_ARCH="${BUNDLE_ARCH:-}"
+
+# Thin a copied Mach-O file to BUNDLE_ARCH if it is a universal binary.
+thin_to_bundle_arch() {
+    local file="$1"
+
+    [[ -z "$BUNDLE_ARCH" ]] && return
+
+    local archs
+    archs="$(lipo -archs "$file" 2>/dev/null || true)"
+
+    if [[ "$archs" == *" "* && " $archs " == *" $BUNDLE_ARCH "* ]]; then
+        lipo "$file" -thin "$BUNDLE_ARCH" -output "$file.thin"
+        mv "$file.thin" "$file"
+    fi
+}
 
 FRAMEWORKS_DIR="$APP_PATH/Contents/Frameworks"
 PLUGIN_SRC="$GST_PREFIX/lib/gstreamer-1.0"
@@ -40,6 +67,8 @@ PLUGIN_DEST="$APP_PATH/Contents/Resources/lib/gstreamer-1.0"
 echo "App:              $APP_PATH"
 echo "App binary:       $APP_BIN"
 echo "GStreamer prefix: $GST_PREFIX"
+echo "Search root:      $SEARCH_ROOT"
+echo "Bundle arch:      ${BUNDLE_ARCH:-(unchanged)}"
 echo "GStreamer libs:   $GST_PREFIX/lib"
 echo "GStreamer plugins:$PLUGIN_SRC"
 
@@ -149,6 +178,8 @@ copy_dylib_recursive() {
     echo "       -> $destination"
 
     cp -a "$resolved_path" "$destination"
+    chmod u+w "$destination"
+    thin_to_bundle_arch "$destination"
 
     echo "  [set-id] @rpath/$dylib_name"
 
@@ -203,7 +234,7 @@ resolve_dylib_path() {
         fi
 
         candidate="$(
-            find "$(brew --prefix)" \
+            find "$SEARCH_ROOT" \
                 -path "*/lib/$name" \
                 -type f \
                 2>/dev/null |
@@ -228,7 +259,7 @@ resolve_dylib_path() {
         fi
 
         candidate="$(
-            find "$(brew --prefix)" \
+            find "$SEARCH_ROOT" \
                 -path "*/lib/$dep" \
                 -type f \
                 2>/dev/null |
@@ -252,7 +283,7 @@ is_bundled_dependency() {
     local dep="$1"
     local homebrew_prefix
 
-    homebrew_prefix="$(brew --prefix)"
+    homebrew_prefix="$SEARCH_ROOT"
 
     # Anything installed directly under the GStreamer formula.
     if [[ "$dep" == "$GST_PREFIX/"* ]]; then
@@ -304,6 +335,8 @@ copy_dylib_recursive() {
     echo "       -> $FRAMEWORKS_DIR/$dylib_name"
 
     cp -a "$resolved_path" "$FRAMEWORKS_DIR/$dylib_name"
+    chmod u+w "$FRAMEWORKS_DIR/$dylib_name"
+    thin_to_bundle_arch "$FRAMEWORKS_DIR/$dylib_name"
 
     echo "  [set-id] @rpath/$dylib_name"
 
@@ -413,6 +446,9 @@ find "$PLUGIN_DEST" \
 while read -r plugin; do
 
     echo "  [plugin] $(basename "$plugin")"
+
+    chmod u+w "$plugin"
+    thin_to_bundle_arch "$plugin"
 
     otool -L "$plugin" |
         awk 'NR > 1 {print $1}' |
