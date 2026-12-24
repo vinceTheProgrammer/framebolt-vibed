@@ -16,7 +16,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
-            opensuse/leap:15.6 \
+            opensuse/leap:16.0 \
             bash -c '
               set -euo pipefail
 
