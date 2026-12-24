@@ -79,6 +79,7 @@ jobs:
 
   release:
     name: Create GitHub Release
+    timeout-minutes: 30
     runs-on: ubuntu-22.04
 
     # Only publish from main; dev pushes and PRs just build and upload artifacts.

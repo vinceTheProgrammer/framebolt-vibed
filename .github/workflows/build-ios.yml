@@ -4,6 +4,7 @@ on:
 jobs:
   build-ios:
     name: Build & Package iOS (arm64, unsigned)
+    timeout-minutes: 60
     runs-on: macos-26
 
     env:

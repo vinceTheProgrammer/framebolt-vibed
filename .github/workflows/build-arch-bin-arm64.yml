@@ -4,6 +4,7 @@ on:
 jobs:
   build-arch-bin-arm64:
     name: Build Arch binary (aarch64)
+    timeout-minutes: 60
     runs-on: ubuntu-22.04
 
     steps:

@@ -4,6 +4,7 @@ on:
 jobs:
   build-flatpak-arm64:
     name: Build & Package Flatpak (arm64)
+    timeout-minutes: 60
     runs-on: ubuntu-22.04-arm
 
     steps:

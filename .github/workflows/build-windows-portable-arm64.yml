@@ -4,6 +4,7 @@ on:
 jobs:
   build-windows-portable-arm64:
     name: Build Windows Portable (arm64)
+    timeout-minutes: 60
     runs-on: windows-11-arm
 
     steps:

@@ -4,6 +4,7 @@ on:
 jobs:
   package-aur:
     name: Package AUR
+    timeout-minutes: 30
     runs-on: ubuntu-22.04
 
     permissions:

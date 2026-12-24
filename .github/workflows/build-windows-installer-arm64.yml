@@ -4,6 +4,7 @@ on:
 jobs:
   build-windows-installer-arm64:
     name: Build Windows Installer (arm64)
+    timeout-minutes: 60
     runs-on: windows-11-arm
 
     steps:

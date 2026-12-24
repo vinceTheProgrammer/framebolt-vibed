@@ -4,6 +4,7 @@ on:
 jobs:
   build-windows-x64:
     name: Build Windows (x86_64)
+    timeout-minutes: 60
     runs-on: windows-2025
 
     steps:

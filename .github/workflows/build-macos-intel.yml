@@ -4,6 +4,7 @@ on:
 jobs:
   build-macos-intel:
     name: Build & Package MacOS (Intel)
+    timeout-minutes: 60
     runs-on: macos-26-intel
 
     steps:

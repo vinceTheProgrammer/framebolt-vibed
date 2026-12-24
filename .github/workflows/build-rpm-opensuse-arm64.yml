@@ -4,6 +4,7 @@ on:
 jobs:
   build-rpm-opensuse-arm64:
     name: Build & Package openSUSE RPM (arm64)
+    timeout-minutes: 60
     runs-on: ubuntu-22.04-arm
 
     steps:

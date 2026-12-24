@@ -4,6 +4,7 @@ on:
 jobs:
   build-android-debug:
     name: Android Debug (${{ matrix.name }})
+    timeout-minutes: 60
     runs-on: ubuntu-22.04
 
     strategy:

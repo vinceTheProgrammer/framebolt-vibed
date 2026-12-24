@@ -4,6 +4,7 @@ on:
 jobs:
   build-macos-arm:
     name: Build & Package MacOS (arm64)
+    timeout-minutes: 60
     runs-on: macos-26
 
     steps:
