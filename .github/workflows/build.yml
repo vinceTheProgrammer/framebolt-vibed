@@ -230,6 +230,9 @@ jobs:
   package-aur:
     needs:
       - release
+    # Without this, a failed/cancelled optional macOS job upstream of the
+    # release would make this job skip even though the release succeeded.
+    if: always() && needs.release.result == 'success'
     permissions:
       contents: write
     uses: ./.github/workflows/package-aur.yml
