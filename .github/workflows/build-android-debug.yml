@@ -31,6 +31,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Free disk space
+        # The GStreamer Android runtime, staged libs and a multi-ABI Rust
+        # build don't fit in the default ~14 GB free on a hosted runner.
+        # Drop preinstalled toolchains this job never uses (keeps the
+        # Android SDK/NDK in /usr/local/lib/android).
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /usr/local/share/powershell /usr/local/julia* \
+            /usr/local/share/chromium /opt/microsoft /opt/google
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
