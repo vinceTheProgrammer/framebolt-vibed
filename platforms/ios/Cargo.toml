@@ -3,10 +3,17 @@ name = "framebolt-ios"
 edition.workspace = true
 version.workspace = true
 
+# staticlib: for embedding in a Swift/Xcode host app via `start_rust_app`.
+# rlib: so the `framebolt-ios` binary below can call `framebolt_ios::run`.
 [lib]
 path = "src/lib.rs"
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
 
-[dependencies]
+# The standalone iOS app executable, bundled by scripts/ios/package_ipa.sh.
+[[bin]]
+name = "framebolt-ios"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "ios")'.dependencies]
 framebolt = { path = "../.." }
-# winit.workspace = true
+eframe = { workspace = true, default-features = false, features = ["wgpu", "default_fonts"] }

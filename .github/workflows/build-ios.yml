@@ -1,0 +1,38 @@
+on:
+  workflow_call:
+
+jobs:
+  build-ios:
+    name: Build & Package iOS (arm64, unsigned)
+    runs-on: macos-26
+
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: '15.0'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          target: aarch64-apple-ios
+
+      # GStreamer is not built for iOS yet (framebolt-core leaves it out on iOS),
+      # so no GStreamer SDK is installed here.
+      - name: Build Framebolt (aarch64-apple-ios)
+        run: |
+          cargo build -p framebolt-ios \
+            --release \
+            --target aarch64-apple-ios
+
+      - name: Package unsigned .ipa
+        run: ./scripts/ios/package_ipa.sh aarch64-apple-ios
+
+      - name: Upload iOS .ipa artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: framebolt-ios
+          path: dist/ios/*.ipa
+          if-no-files-found: error

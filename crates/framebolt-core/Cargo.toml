@@ -6,6 +6,9 @@ version.workspace = true
 [dependencies]
 rustc_version_runtime = "0.3.0"
 wasmtime = "42.0.1"
+
+# GStreamer is not wired up for iOS yet (needs the static GStreamer iOS SDK).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
 framebolt-gstreamer = { path = "../framebolt-gstreamer" }
 
 [dev-dependencies]

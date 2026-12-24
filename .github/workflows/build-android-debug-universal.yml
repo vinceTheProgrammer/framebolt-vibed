@@ -84,7 +84,7 @@ jobs:
           from pathlib import Path
           import re
 
-          path = Path("Cargo.toml")
+          path = Path("platforms/android/Cargo.toml")
           text = path.read_text()
 
           replacement = """build_targets = [
@@ -106,7 +106,7 @@ jobs:
           if count != 1:
               raise SystemExit(
                   "Could not find package.metadata.android.build_targets "
-                  "in Cargo.toml"
+                  "in platforms/android/Cargo.toml"
               )
 
           path.write_text(updated)

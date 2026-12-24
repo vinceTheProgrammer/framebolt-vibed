@@ -83,7 +83,7 @@ cargo install cargo-apk2
 ```
 
 ### Build (debug)
-Specify what architectures the apk will support by setting `package.metadata.android.build_targets` in `Cargo.toml` accordingly. Every included target will be included in the built apk.
+Specify what architectures the apk will support by setting `package.metadata.android.build_targets` in `platforms/android/Cargo.toml` accordingly. Every included target will be included in the built apk.
 ```
 # Specifies the array of targets to build for.
 build_targets = [ 
@@ -110,7 +110,20 @@ build_targets = [
 ```
 
 ## iOS
-Not yet supported
+Experimental. GStreamer is not linked on iOS yet (`framebolt-core` leaves it out there), so media features are unavailable.
+
+### Prerequisites
+1. macOS with Xcode (for the iOS SDK, `ibtool` and `actool`)
+2. `rustup target add aarch64-apple-ios`
+
+### Build an unsigned .ipa
+```
+cargo build --release -p framebolt-ios --target aarch64-apple-ios
+./scripts/ios/package_ipa.sh aarch64-apple-ios
+```
+The .ipa lands in `dist/ios/`. It is unsigned: re-sign it or install it with a sideloading tool (AltStore, Sideloadly, xtool, ...).
+
+`platforms/ios` also builds a static library exporting `start_rust_app()`, for hosting Framebolt from a Swift app (see `res/ios2`).
 
 
 

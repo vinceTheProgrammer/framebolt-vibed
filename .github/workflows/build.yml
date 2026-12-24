@@ -72,10 +72,17 @@ jobs:
     uses: ./.github/workflows/build-android-debug.yml
   build-android-debug-universal:
     uses: ./.github/workflows/build-android-debug-universal.yml
+  # Not in the release job's `needs` yet: add it there once it has gone green,
+  # so the unsigned .ipa is attached to releases.
+  build-ios:
+    uses: ./.github/workflows/build-ios.yml
 
   release:
     name: Create GitHub Release
     runs-on: ubuntu-22.04
+
+    # Only publish from main; dev pushes and PRs just build and upload artifacts.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     needs:
       - build-deb-x64
@@ -116,7 +123,21 @@ jobs:
           VERSION=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Check whether release already exists
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "Release v${VERSION} already exists; bump the workspace version to publish a new one."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download release artifacts
+        if: steps.exists.outputs.exists == 'false'
         uses: actions/download-artifact@v8
         with:
            path: release-artifacts
@@ -124,6 +145,7 @@ jobs:
            merge-multiple: true
 
       - name: Remove intermediate Windows files
+        if: steps.exists.outputs.exists == 'false'
         shell: bash
         run: |
           # Remove Windows runtime DLLs accidentally included in the release artifacts
@@ -139,6 +161,7 @@ jobs:
           find release-artifacts -type f -print
 
       - name: Create GitHub Release
+        if: steps.exists.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}

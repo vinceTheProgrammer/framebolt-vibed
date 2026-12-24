@@ -17,6 +17,11 @@ members = [
     "platforms/ios",
 ]
 
+# Plain `cargo build` / `cargo run` / `cargo build --bin framebolt` from the
+# repo root target the desktop app (used by README, CI and the AUR/snap recipes).
+# Android and iOS are built from inside their platform directories.
+default-members = ["platforms/desktop"]
+
 [workspace.package]
 edition = "2024"
 version = "0.1.17"
@@ -30,21 +35,21 @@ egui = "0.33.3"
 egui_dock = "0.18.0"
 wgpu = "27.0.1"
 winit = { version = "0.30.13", default-features = false }
+# egui-winit = "0.33.3"
+# egui-wgpu = { version = "0.33.3", features = ["winit"] }
+# pollster = "0.4"
 
 [dependencies]
 framebolt-core.workspace = true
 framebolt-egui.workspace = true
 egui.workspace = true
 egui_dock.workspace = true
-
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Platform-specific eframe features (x11/wayland, android-native-activity, ...)
+# are enabled by the crates in platforms/*.
 eframe = { workspace = true, features = ["wgpu"] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-eframe = { workspace = true, default-features = false, features = ["wgpu", "android-native-activity", "default_fonts",]}
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
 panic = "abort"
-strip = true
+# strip = true

@@ -107,7 +107,7 @@ jobs:
           import re
           from pathlib import Path
 
-          path = Path("Cargo.toml")
+          path = Path("platforms/android/Cargo.toml")
           text = path.read_text()
 
           target = os.environ["TARGET"]
@@ -135,7 +135,7 @@ jobs:
           if count != 1:
               raise SystemExit(
                   "Could not find package.metadata.android.build_targets "
-                  "in Cargo.toml"
+                  "in platforms/android/Cargo.toml"
               )
 
           path.write_text(updated)
@@ -144,7 +144,7 @@ jobs:
           PY
 
           echo "Updated build_targets:"
-          grep -A5 -B1 'build_targets' Cargo.toml
+          grep -A5 -B1 'build_targets' platforms/android/Cargo.toml
 
       - name: Build Android debug APK
         shell: bash

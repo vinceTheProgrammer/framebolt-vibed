@@ -1547,6 +1547,7 @@ dependencies = [
 name = "framebolt-ios"
 version = "0.1.17"
 dependencies = [
+ "eframe",
  "framebolt",
 ]
 

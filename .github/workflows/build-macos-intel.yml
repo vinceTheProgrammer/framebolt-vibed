@@ -19,27 +19,18 @@ jobs:
           toolchain: stable
           target: x86_64-apple-darwin
 
-      - name: Build Framebolt aarch64
+      - name: Build Framebolt (x86_64)
         run: |
           cargo build --bin framebolt \
             --release \
             --target x86_64-apple-darwin
 
       - name: Create macOS app bundle
-        run: |
-          APP="target/release/framebolt.app"
-
-          mkdir -p "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-
-          cp \
-            "target/x86_64-apple-darwin/release/framebolt" \
-            "$APP/Contents/MacOS/framebolt"
+        run: ./scripts/macos/create_app_bundle.sh x86_64-apple-darwin
 
       - name: Bundle GStreamer
         run: ./scripts/macos/bundle_gstreamer.sh
 
-      
       - name: Get version
         id: version
         run: |
@@ -47,6 +38,8 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Package macOS app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
 
