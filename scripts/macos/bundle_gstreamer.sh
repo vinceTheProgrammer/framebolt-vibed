@@ -428,14 +428,26 @@ install_name_tool \
 echo ""
 echo "=== Copying GStreamer plugins ==="
 
-# --copy-links: some Homebrew plugins are relative symlinks into other kegs
-# (e.g. libgstnice), which would dangle inside the bundle.
-rsync -av --copy-links \
+rsync -av \
     --exclude='*.a' \
     --exclude='*.la' \
     --exclude='*.pc' \
     "$PLUGIN_SRC/" \
     "$PLUGIN_DEST/"
+
+# Some Homebrew plugins are relative symlinks into other kegs (e.g.
+# libgstnice), which dangle inside the bundle. Replace every symlink with the
+# file it points to in the GStreamer prefix; drop ones that point nowhere.
+find "$PLUGIN_DEST" -type l | while read -r link; do
+    src="$PLUGIN_SRC/${link#"$PLUGIN_DEST"/}"
+    rm "$link"
+    if target="$(realpath "$src" 2>/dev/null)" && [[ -f "$target" ]]; then
+        echo "  [deref] $(basename "$link") <- $target"
+        cp -pL "$target" "$link"
+    else
+        echo "  [warn] dropping dangling plugin symlink: $link"
+    fi
+done
 
 # ---------------------------------------------------------------------------
 # Relink plugin dependencies
