@@ -24,7 +24,7 @@ default-members = ["platforms/desktop"]
 
 [workspace.package]
 edition = "2024"
-version = "0.1.17"
+version = "0.1.18"
 
 [workspace.dependencies]
 framebolt-core = { path = "crates/framebolt-core" }

@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "eframe",
  "egui",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-android"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "eframe",
  "framebolt",
@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-canvas"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "bytemuck",
  "glam",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-core"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "framebolt-gstreamer",
  "proptest",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-desktop"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "eframe",
  "framebolt",
@@ -1522,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-egui"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -1538,14 +1538,14 @@ dependencies = [
 
 [[package]]
 name = "framebolt-gstreamer"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "gstreamer",
 ]
 
 [[package]]
 name = "framebolt-ios"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "eframe",
  "framebolt",
@@ -1553,7 +1553,7 @@ dependencies = [
 
 [[package]]
 name = "framebolt-media"
-version = "0.1.17"
+version = "0.1.18"
 
 [[package]]
 name = "futures"
