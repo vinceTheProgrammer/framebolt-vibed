@@ -12,16 +12,14 @@ impl eframe::App for FrameboltEframeAdapter {
         ctx: &egui::Context,
         frame: &mut eframe::Frame,
     ) {
-        let Some(render_state) = frame.wgpu_render_state() else {
-            return;
-        };
-
-        let mut render = RenderContext {
+        // No wgpu render state means eframe is running on its OpenGL (glow)
+        // fallback renderer.
+        let render = frame.wgpu_render_state().map(|render_state| RenderContext {
             device: &render_state.device,
             queue: &render_state.queue,
             target_format: render_state.target_format,
-        };
+        });
 
-        self.app.render(ctx, &mut render);
+        self.app.render(ctx, render.as_ref());
     }
 }

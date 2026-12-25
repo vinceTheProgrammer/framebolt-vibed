@@ -71,6 +71,10 @@ Release builds are ad-hoc signed but not notarized (that needs a paid Apple Deve
 says the app "could not be verified". To open it anyway, either:
 - try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**, or
 - remove the quarantine flag: `xattr -dr com.apple.quarantine /path/to/framebolt.app`
+### No GPU / VMs
+On machines where wgpu finds no GPU adapter (e.g. macOS VMs without Metal), Framebolt falls back to
+OpenGL: the UI works, but the canvas is disabled. Set `FRAMEBOLT_RENDERER=wgpu` or `=glow` to force
+a renderer. If startup fails entirely, Framebolt shows an error dialog and prints the error to stderr.
 
 
 # Mobile

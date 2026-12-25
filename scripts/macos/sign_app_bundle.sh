@@ -34,6 +34,10 @@ fi
 
 main_bin="$APP/Contents/MacOS/framebolt"
 
+# Homebrew installs files read-only; make the bundle owner-writable so users
+# can run `xattr -dr com.apple.quarantine` on it (and codesign can rewrite).
+chmod -R u+w "$APP"
+
 # codesign fails with a bare "No such file or directory" on dangling symlinks,
 # so name them up front.
 dangling="$(find "$APP" -type l ! -exec test -e {} \; -print)"

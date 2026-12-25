@@ -1106,6 +1106,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "egui_glow",
+ "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -1518,6 +1519,8 @@ version = "0.1.18"
 dependencies = [
  "eframe",
  "framebolt",
+ "pollster",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

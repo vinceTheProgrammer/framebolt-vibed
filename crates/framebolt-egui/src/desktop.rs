@@ -35,7 +35,7 @@ pub fn create_dock_state() -> DockState<DockTab> {
 
 pub fn show(
     ctx: &egui::Context,
-    queue: &Queue,
+    queue: Option<&Queue>,
     shared: &mut SharedApp,
     panels: &mut PanelRegistry,
     dock_state: &mut DockState<DockTab>,
@@ -215,7 +215,7 @@ fn menu_item_width(ui: &egui::Ui, label: &str, shortcut: &str) -> f32 {
 
 struct TabViewer<'a> {
     shared: &'a mut SharedApp,
-    queue: &'a Queue,
+    queue: Option<&'a Queue>,
     panels: &'a mut PanelRegistry,
 }
 
@@ -228,7 +228,7 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
                 platform: Platform::Desktop,
                 shared: self.shared,
                 panel_location: PanelLocation::Docked,
-                queue: Some(self.queue),
+                queue: self.queue,
             };
 
             panel.ui(ui, &mut panel_ctx);

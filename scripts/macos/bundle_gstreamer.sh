@@ -428,7 +428,11 @@ install_name_tool \
 echo ""
 echo "=== Copying GStreamer plugins ==="
 
+# include/ and python/ are build-time/dev files, and Homebrew installs them
+# read-only, which breaks `xattr -dr com.apple.quarantine` on the bundle.
 rsync -av \
+    --exclude='/include' \
+    --exclude='/python' \
     --exclude='*.a' \
     --exclude='*.la' \
     --exclude='*.pc' \

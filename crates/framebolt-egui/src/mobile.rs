@@ -12,7 +12,7 @@ pub struct ShownPanels {
 
 pub fn show(
     ctx: &egui::Context,
-    queue: &Queue,
+    queue: Option<&Queue>,
     shared: &mut SharedApp,
     panels: &mut PanelRegistry,
     shown_panels: ShownPanels,
@@ -30,7 +30,7 @@ pub fn show(
                         platform: Platform::Mobile,
                         shared,
                         panel_location: PanelLocation::Left,
-                        queue: Some(queue),
+                        queue,
                     };
 
                     panel.ui(ui, &mut panel_ctx);
@@ -50,7 +50,7 @@ pub fn show(
                         platform: Platform::Mobile,
                         shared,
                         panel_location: PanelLocation::Bottom,
-                        queue: Some(queue),
+                        queue,
                     };
 
                     panel.ui(ui, &mut panel_ctx);
@@ -64,7 +64,7 @@ pub fn show(
                 platform: Platform::Mobile,
                 shared,
                 panel_location: PanelLocation::Center,
-                queue: Some(queue),
+                queue,
             };
 
             panel.ui(ui, &mut panel_ctx);

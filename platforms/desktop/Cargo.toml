@@ -9,7 +9,12 @@ path = "src/main.rs"
 
 [dependencies]
 framebolt = { path = "../.." }
-eframe = { workspace = true, features = ["wgpu", "x11", "wayland", "accesskit"] }
+# glow: OpenGL fallback renderer for machines without a wgpu adapter (see main.rs).
+eframe = { workspace = true, features = ["wgpu", "glow", "x11", "wayland", "accesskit"] }
+pollster = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 # egui = "0.33.3"
 # egui_dock = "0.18.0"
 # glam = "0.32.1"

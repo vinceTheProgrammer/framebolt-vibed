@@ -34,11 +34,8 @@ impl Panel for CanvasPanel {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
-        let Some(renderer) = ctx.shared.renderer.as_ref() else {
-            return;
-        };
-
-        let Some(queue) = ctx.queue else {
+        let (Some(renderer), Some(queue)) = (ctx.shared.renderer.as_ref(), ctx.queue) else {
+            show_canvas_unavailable(ui);
             return;
         };
 
@@ -72,4 +69,16 @@ impl Panel for CanvasPanel {
 
         ui.painter().add(callback);
     }
+}
+
+/// Shown instead of the canvas when there is no wgpu device, i.e. when the app
+/// fell back to the OpenGL renderer because no compatible GPU was found.
+fn show_canvas_unavailable(ui: &mut egui::Ui) {
+    ui.centered_and_justified(|ui| {
+        ui.label(
+            "The canvas needs a GPU with Metal, Vulkan, DirectX 12 or OpenGL ES 3 support, \
+             and none was found.\n\
+             Framebolt is running in compatibility mode without it.",
+        );
+    });
 }

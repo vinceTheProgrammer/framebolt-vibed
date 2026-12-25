@@ -58,18 +58,51 @@ impl FrameboltApp {
 }
 
 impl FrameboltApp {
-    fn render(&mut self, ctx: &egui::Context, render: &RenderContext<'_>) {
-        prepare_renderer_then(ctx, render, &mut self.shared, |queue, shared| {
-            match self.ui_mode {
-                UiMode::Desktop => {
-                    desktop::show(ctx, queue, shared, &mut self.panels, &mut self.dock_state);
-                }
-
-                UiMode::Mobile => {
-                    mobile::show(ctx, queue, shared, &mut self.panels, self.shown_panels);
-                }
+    /// Draw one frame. `render` is `None` when eframe runs without wgpu (the
+    /// OpenGL fallback); the UI still works, but the GPU canvas is unavailable.
+    fn render(&mut self, ctx: &egui::Context, render: Option<&RenderContext<'_>>) {
+        match render {
+            Some(render) => {
+                prepare_renderer_then(ctx, render, &mut self.shared, |queue, shared| {
+                    Self::show_ui(
+                        &self.ui_mode,
+                        ctx,
+                        Some(queue),
+                        shared,
+                        &mut self.panels,
+                        &mut self.dock_state,
+                        self.shown_panels,
+                    );
+                });
             }
-        });
+
+            None => {
+                Self::show_ui(
+                    &self.ui_mode,
+                    ctx,
+                    None,
+                    &mut self.shared,
+                    &mut self.panels,
+                    &mut self.dock_state,
+                    self.shown_panels,
+                );
+            }
+        }
+    }
+
+    fn show_ui(
+        ui_mode: &UiMode,
+        ctx: &egui::Context,
+        queue: Option<&eframe::wgpu::Queue>,
+        shared: &mut SharedApp,
+        panels: &mut PanelRegistry,
+        dock_state: &mut DockState<DockTab>,
+        shown_panels: ShownPanels,
+    ) {
+        match ui_mode {
+            UiMode::Desktop => desktop::show(ctx, queue, shared, panels, dock_state),
+            UiMode::Mobile => mobile::show(ctx, queue, shared, panels, shown_panels),
+        }
     }
 }
 
