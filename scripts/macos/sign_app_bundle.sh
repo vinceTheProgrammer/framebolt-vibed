@@ -34,6 +34,17 @@ fi
 
 main_bin="$APP/Contents/MacOS/framebolt"
 
+# codesign fails with a bare "No such file or directory" on dangling symlinks,
+# so name them up front.
+dangling="$(find "$APP" -type l ! -exec test -e {} \; -print)"
+if [[ -n "$dangling" ]]; then
+    echo "ERROR: dangling symlinks in the bundle:"
+    while IFS= read -r link; do
+        echo "  $link -> $(readlink "$link")"
+    done <<< "$dangling"
+    exit 1
+fi
+
 # Nested code has to be signed before the bundle that contains it.
 count=0
 while IFS= read -r -d '' file; do

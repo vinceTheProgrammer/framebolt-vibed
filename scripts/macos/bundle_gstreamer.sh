@@ -177,7 +177,9 @@ copy_dylib_recursive() {
     echo "  [copy] $resolved_path"
     echo "       -> $destination"
 
-    cp -a "$resolved_path" "$destination"
+    # -L: copy the real file; Homebrew paths are often relative symlinks that
+    # would dangle inside the bundle.
+    cp -pL "$resolved_path" "$destination"
     chmod u+w "$destination"
     thin_to_bundle_arch "$destination"
 
@@ -334,7 +336,7 @@ copy_dylib_recursive() {
     echo "  [copy] $resolved_path"
     echo "       -> $FRAMEWORKS_DIR/$dylib_name"
 
-    cp -a "$resolved_path" "$FRAMEWORKS_DIR/$dylib_name"
+    cp -pL "$resolved_path" "$FRAMEWORKS_DIR/$dylib_name"
     chmod u+w "$FRAMEWORKS_DIR/$dylib_name"
     thin_to_bundle_arch "$FRAMEWORKS_DIR/$dylib_name"
 
