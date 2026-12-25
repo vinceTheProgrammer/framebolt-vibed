@@ -46,6 +46,9 @@ jobs:
           ./scripts/macos/bundle_gstreamer.sh
           lipo -archs target/release/framebolt.app/Contents/MacOS/framebolt
 
+      - name: Sign app bundle (ad-hoc)
+        run: ./scripts/macos/sign_app_bundle.sh
+
       - name: Get version
         id: version
         run: |

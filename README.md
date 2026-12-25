@@ -56,6 +56,22 @@ apt update
 apt install -y /pkg/framebolt_0.1.0_amd64.deb
 ```
 
+## macOS
+### Build
+```
+cargo build --bin framebolt --release --target aarch64-apple-darwin
+./scripts/macos/create_app_bundle.sh aarch64-apple-darwin
+./scripts/macos/bundle_gstreamer.sh
+./scripts/macos/sign_app_bundle.sh
+```
+`sign_app_bundle.sh` must run last: bundling GStreamer rewrites library paths, which breaks the
+signatures, and Apple Silicon won't run unsigned code. By default it signs ad-hoc (free).
+### Opening a downloaded build
+Release builds are ad-hoc signed but not notarized (that needs a paid Apple Developer ID), so macOS
+says the app "could not be verified". To open it anyway, either:
+- try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**, or
+- remove the quarantine flag: `xattr -dr com.apple.quarantine /path/to/framebolt.app`
+
 
 # Mobile
 

@@ -32,6 +32,9 @@ jobs:
       - name: Bundle GStreamer
         run: ./scripts/macos/bundle_gstreamer.sh
 
+      - name: Sign app bundle (ad-hoc)
+        run: ./scripts/macos/sign_app_bundle.sh
+
       - name: Get version
         id: version
         run: |
