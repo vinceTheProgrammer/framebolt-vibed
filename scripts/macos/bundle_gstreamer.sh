@@ -428,7 +428,9 @@ install_name_tool \
 echo ""
 echo "=== Copying GStreamer plugins ==="
 
-rsync -av \
+# --copy-links: some Homebrew plugins are relative symlinks into other kegs
+# (e.g. libgstnice), which would dangle inside the bundle.
+rsync -av --copy-links \
     --exclude='*.a' \
     --exclude='*.la' \
     --exclude='*.pc' \

@@ -218,6 +218,8 @@ jobs:
           existing="$(gh release view "v${VERSION}" --json assets --jq '.assets[].name')"
 
           for file in release-artifacts/*; do
+            # Folders (e.g. the AUR recipe files) aren't release assets.
+            [[ -f "$file" ]] || continue
             name="$(basename "$file")"
             if grep -Fxq "$name" <<< "$existing"; then
               echo "Already published: $name"
