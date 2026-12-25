@@ -1,0 +1,13 @@
+[package]
+name = "framebolt-document"
+edition.workspace = true
+version.workspace = true
+
+# The animation document model: layers, keyframes, vector shapes, editing
+# operations and undo history. No UI or GPU dependencies, so the canvas, the
+# exporter and tests can all share it.
+
+[dependencies]
+glam = { workspace = true, features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

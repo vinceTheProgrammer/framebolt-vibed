@@ -2,7 +2,7 @@ pub mod platform_adapters;
 
 use egui_dock::DockState;
 use framebolt_egui::{
-    app::SharedApp, desktop::{self, DockTab, create_dock_state}, mobile::{self, ShownPanels}, panels::{PanelRegistry, canvas::CanvasPanel, timeline::TimelinePanel, tools::ToolsPanel}, renderer::{RenderContext, prepare_renderer_then},
+    app::SharedApp, desktop::{self, DockTab, create_dock_state}, mobile::{self, ShownPanels}, panels::{PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel}, renderer::{RenderContext, prepare_renderer_then},
 };
 
 pub enum UiMode {
@@ -29,10 +29,13 @@ impl Default for FrameboltApp {
 
 impl FrameboltApp {
     pub fn new() -> Self {
-        let ui_mode = if cfg!(any(target_os = "android", target_os = "ios")) {
-            UiMode::Mobile
-        } else {
-            UiMode::Desktop
+        // FRAMEBOLT_UI=mobile|desktop overrides the platform default, which
+        // makes it easy to try the touch layout on a desktop.
+        let ui_mode = match std::env::var("FRAMEBOLT_UI").as_deref() {
+            Ok("mobile") => UiMode::Mobile,
+            Ok("desktop") => UiMode::Desktop,
+            _ if cfg!(any(target_os = "android", target_os = "ios")) => UiMode::Mobile,
+            _ => UiMode::Desktop,
         };
 
         Self {
@@ -71,7 +74,7 @@ impl FrameboltApp {
                         shared,
                         &mut self.panels,
                         &mut self.dock_state,
-                        self.shown_panels,
+                        &mut self.shown_panels,
                     );
                 });
             }
@@ -84,7 +87,7 @@ impl FrameboltApp {
                     &mut self.shared,
                     &mut self.panels,
                     &mut self.dock_state,
-                    self.shown_panels,
+                    &mut self.shown_panels,
                 );
             }
         }
@@ -97,7 +100,7 @@ impl FrameboltApp {
         shared: &mut SharedApp,
         panels: &mut PanelRegistry,
         dock_state: &mut DockState<DockTab>,
-        shown_panels: ShownPanels,
+        shown_panels: &mut ShownPanels,
     ) {
         match ui_mode {
             UiMode::Desktop => desktop::show(ctx, queue, shared, panels, dock_state),
@@ -112,6 +115,7 @@ fn create_panels() -> PanelRegistry {
     panels.register(Box::new(ToolsPanel::default()));
     panels.register(Box::new(TimelinePanel::default()));
     panels.register(Box::new(CanvasPanel::default()));
+    panels.register(Box::new(PropertiesPanel));
 
     panels
 }

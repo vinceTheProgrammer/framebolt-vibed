@@ -6,6 +6,7 @@ use egui::{
 use crate::app::SharedApp;
 
 pub mod canvas;
+pub mod properties;
 pub mod timeline;
 pub mod tools;
 
@@ -14,9 +15,10 @@ pub enum PanelId {
     Timeline,
     Tools,
     Canvas,
+    Properties,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
     Desktop,
     Mobile,

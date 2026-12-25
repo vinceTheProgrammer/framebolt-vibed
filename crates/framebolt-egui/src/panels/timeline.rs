@@ -1,56 +1,53 @@
-use egui::{self, Align, Layout, RichText, Vec2};
+//! The timeline: transport controls, keyframe/frame/layer actions and a
+//! layer × frame grid.
+//!
+//! In the grid, a dot marks a keyframe (hollow when its drawing is empty)
+//! and the bar after it shows how long that drawing stays on screen.
 
-use egui_phosphor::regular::{
-    ARROW_DOWN, ARROW_LEFT, ARROW_RIGHT, ARROW_UP, BACKSPACE, EYE, EYE_SLASH, PAUSE, PLAY,
-    PLUS_SQUARE, STACK_PLUS, TRASH,
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
+use egui_phosphor::regular as icon;
+use framebolt_document::Editor;
+
+use crate::{
+    panels::{Panel, PanelContext, PanelId, Platform},
+    theme, widgets,
 };
-use framebolt_core::dependency_report;
 
-use crate::panels::{Panel, PanelContext, PanelId};
-
-#[derive(Clone)]
-pub struct Layer {
-    pub name: String,
-    pub visible: bool,
-}
-
+#[derive(Default)]
 pub struct TimelinePanel {
-    pub layers: Vec<Layer>,
-
-    pub current_layer: usize,
-    pub current_frame: usize,
-
-    pub frame_count: usize,
-    pub playing: bool,
+    /// Grid scroll offset in points (x = frames, y = layers).
+    scroll: Vec2,
+    /// Layer being renamed: (layer id, text).
+    rename: Option<(u64, String)>,
+    /// Frame the playhead was on last time we drew, to follow playback.
+    last_frame: usize,
 }
 
-impl Default for TimelinePanel {
-    fn default() -> Self {
-        Self {
-            current_layer: 0,
-            current_frame: 0,
+struct Metrics {
+    header_w: f32,
+    ruler_h: f32,
+    row_h: f32,
+    cell_w: f32,
+    button: f32,
+}
 
-            frame_count: 24,
-            playing: false,
-
-            layers: vec![
-                Layer {
-                    name: "Sketch".into(),
-                    visible: true,
-                },
-                Layer {
-                    name: "Lineart".into(),
-                    visible: true,
-                },
-                Layer {
-                    name: "Color".into(),
-                    visible: true,
-                },
-                Layer {
-                    name: "Shadows".into(),
-                    visible: true,
-                },
-            ],
+impl Metrics {
+    fn for_platform(platform: Platform) -> Metrics {
+        match platform {
+            Platform::Desktop => Metrics {
+                header_w: 180.0,
+                ruler_h: 22.0,
+                row_h: 28.0,
+                cell_w: 16.0,
+                button: 28.0,
+            },
+            Platform::Mobile => Metrics {
+                header_w: 128.0,
+                ruler_h: 26.0,
+                row_h: 38.0,
+                cell_w: 26.0,
+                button: 40.0,
+            },
         }
     }
 }
@@ -64,359 +61,462 @@ impl Panel for TimelinePanel {
         "Timeline"
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut PanelContext) {
-        let available = ui.available_size();
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
+        let m = Metrics::for_platform(ctx.platform);
+        let editor = &mut ctx.shared.editor;
+        editor.clamp();
 
-        let horizontal = available.x >= available.y;
+        toolbar(ui, editor, &m, ctx.platform);
+        ui.add_space(2.0);
 
-        let compact = if horizontal {
-            available.y < 180.0
-        } else {
-            available.x < 220.0
-        };
-
-        ui.vertical(|ui| {
-            ui.set_height(ui.available_height());
-
-            self.top_bar(ui);
-
-            ui.separator();
-
-            if compact {
-                self.compact_view(ui, horizontal);
-            } else {
-                ui.allocate_ui(ui.available_size(), |ui| {
-                    self.full_view(ui, horizontal);
-                });
-            }
-        });
+        let rect = ui.available_rect_before_wrap();
+        if rect.height() < m.ruler_h + 4.0 || rect.width() < m.header_w + 20.0 {
+            return;
+        }
+        ui.allocate_rect(rect, Sense::hover());
+        self.grid(ui, editor, &m, rect, ctx.platform);
     }
 }
 
+fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform) {
+    let b = m.button;
+    let contents = |ui: &mut egui::Ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+
+        if widgets::action_button(ui, icon::SKIP_BACK, "First frame", b).clicked() {
+            editor.playing = false;
+            editor.set_frame(0);
+        }
+        if widgets::action_button(ui, icon::CARET_DOUBLE_LEFT, "Previous keyframe", b).clicked() {
+            editor.playing = false;
+            let prev = editor
+                .current_layer()
+                .keys
+                .range(..editor.frame)
+                .next_back()
+                .map(|(k, _)| *k);
+            if let Some(k) = prev {
+                editor.set_frame(k);
+            }
+        }
+        if widgets::action_button(ui, icon::CARET_LEFT, "Previous frame (,)", b).clicked() {
+            editor.playing = false;
+            editor.step_frame(false);
+        }
+        let play = if editor.playing { icon::PAUSE } else { icon::PLAY };
+        if widgets::icon_button(ui, play, "Play / pause (Enter)", editor.playing, b).clicked() {
+            editor.toggle_playback();
+        }
+        if widgets::action_button(ui, icon::CARET_RIGHT, "Next frame (.)", b).clicked() {
+            editor.playing = false;
+            editor.step_frame(true);
+        }
+        if widgets::action_button(ui, icon::CARET_DOUBLE_RIGHT, "Next keyframe", b).clicked() {
+            editor.playing = false;
+            if let Some(k) = editor.current_layer().next_key(editor.frame)
+                && k < editor.doc.frame_count
+            {
+                editor.set_frame(k);
+            }
+        }
+        if widgets::action_button(ui, icon::SKIP_FORWARD, "Last frame", b).clicked() {
+            editor.playing = false;
+            editor.set_frame(editor.doc.frame_count - 1);
+        }
+        if widgets::icon_button(ui, icon::REPEAT, "Loop playback", editor.looping, b).clicked() {
+            editor.looping = !editor.looping;
+        }
+
+        ui.label(
+            egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
+                .monospace(),
+        );
+        if platform == Platform::Desktop {
+            let mut fps = editor.doc.fps;
+            if ui
+                .add(egui::DragValue::new(&mut fps).range(1..=120).suffix(" fps"))
+                .changed()
+            {
+                editor.checkpoint();
+                editor.doc.fps = fps;
+            }
+        }
+
+        ui.separator();
+        let editable = editor.layer_editable();
+        if widgets::action_button_enabled(ui, editable, icon::DIAMOND, "New blank keyframe (F6)", b).clicked() {
+            editor.insert_blank_key();
+        }
+        if widgets::action_button_enabled(ui, editable, icon::COPY, "Duplicate keyframe (Shift+F6)", b).clicked() {
+            editor.duplicate_key();
+        }
+        let is_key = editor.current_layer().is_key(editor.frame);
+        if widgets::action_button_enabled(ui, editable && is_key, icon::X, "Clear keyframe", b).clicked() {
+            editor.clear_key();
+        }
+        if widgets::action_button(ui, icon::PLUS_SQUARE, "Insert frame after this one (F5)", b).clicked() {
+            editor.insert_frame();
+        }
+        if widgets::action_button_enabled(ui, editor.doc.frame_count > 1, icon::MINUS_SQUARE, "Delete this frame", b)
+            .clicked()
+        {
+            editor.delete_frame();
+        }
+        if widgets::icon_button(ui, icon::GHOST, "Onion skin", editor.onion_skin, b).clicked() {
+            editor.onion_skin = !editor.onion_skin;
+        }
+
+        ui.separator();
+        if widgets::action_button(ui, icon::STACK_PLUS, "New layer", b).clicked() {
+            editor.add_layer();
+        }
+        if platform == Platform::Desktop
+            && widgets::action_button(ui, icon::STACK, "Duplicate layer", b).clicked()
+        {
+            editor.duplicate_layer();
+        }
+        let top = editor.layer + 1 >= editor.doc.layers.len();
+        if widgets::action_button_enabled(ui, !top, icon::ARROW_UP, "Move layer up", b).clicked() {
+            editor.move_layer(true);
+        }
+        if widgets::action_button_enabled(ui, editor.layer > 0, icon::ARROW_DOWN, "Move layer down", b).clicked() {
+            editor.move_layer(false);
+        }
+        let many = editor.doc.layers.len() > 1;
+        if widgets::action_button_enabled(ui, many, icon::TRASH, "Delete layer", b).clicked() {
+            editor.remove_layer(editor.layer);
+        }
+    };
+
+    egui::ScrollArea::horizontal()
+        .id_salt("timeline_toolbar")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(contents));
+}
+
 impl TimelinePanel {
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.set_height(40.0);
+    fn grid(&mut self, ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, rect: Rect, platform: Platform) {
+        let layers = editor.doc.layers.len();
+        let frames = editor.doc.frame_count;
 
-        ui.horizontal(|ui| {
-            let icon_size = [32.0, 32.0];
+        let ruler = Rect::from_min_max(pos2(rect.left() + m.header_w, rect.top()), pos2(rect.right(), rect.top() + m.ruler_h));
+        let headers = Rect::from_min_max(pos2(rect.left(), rect.top() + m.ruler_h), pos2(rect.left() + m.header_w, rect.bottom()));
+        let cells = Rect::from_min_max(pos2(rect.left() + m.header_w, rect.top() + m.ruler_h), rect.max);
 
-            let play_icon = if self.playing { PAUSE } else { PLAY };
-
-            if ui
-                .add_sized(icon_size, egui::Button::new(play_icon))
-                .clicked()
-            {
-                self.playing = !self.playing;
-            }
-
-            if ui
-                .add_sized(icon_size, egui::Button::new(PLUS_SQUARE))
-                .clicked()
-            {
-                self.add_frame();
-            }
-
-            if ui
-                .add_sized(icon_size, egui::Button::new(STACK_PLUS))
-                .clicked()
-            {
-                self.add_layer();
-            }
-
-            ui.separator();
-
-            ui.label(dependency_report());
-
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(format!("{} Layers", self.layers.len()));
-            });
-        });
-    }
-
-    fn compact_view(&mut self, ui: &mut egui::Ui, horizontal: bool) {
-        if self.layers.is_empty() {
-            ui.centered_and_justified(|ui| {
-                ui.label("No layers");
-            });
-
-            return;
-        }
-
-        let layer_index = self.current_layer.min(self.layers.len() - 1);
-
-        let visible = self.layers[layer_index].visible;
-
-        let icon_size = [32.0, 32.0];
-
-        if horizontal {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    if ui
-                        .add_sized(icon_size, egui::Button::new(ARROW_UP))
-                        .clicked()
-                    {
-                        self.prev_layer();
-                    }
-                    if ui
-                        .add_sized(icon_size, egui::Button::new(ARROW_DOWN))
-                        .clicked()
-                    {
-                        self.next_layer();
-                    }
-                });
-                ui.vertical(|ui| {
-                    if ui.add_sized(icon_size, egui::Button::new(TRASH)).clicked() {
-                        self.delete_layer(layer_index);
-                    }
-                    let visibility_icon = if visible { EYE } else { EYE_SLASH };
-
-                    if ui
-                        .add_sized(icon_size, egui::Button::new(visibility_icon))
-                        .clicked()
-                    {
-                        self.layers[layer_index].visible = !self.layers[layer_index].visible;
-                    }
-                });
-                ui.separator();
-
-                ui.vertical(|ui| {
-                    self.layer_header_horizontal(ui, layer_index);
-
-                    self.horizontal_frame_strip(ui, layer_index);
-                });
-            });
-        } else {
-            ui.vertical_centered(|ui| {
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_sized(icon_size, egui::Button::new(ARROW_LEFT))
-                            .clicked()
-                        {
-                            self.prev_layer();
-                        }
-                        if ui
-                            .add_sized(icon_size, egui::Button::new(ARROW_RIGHT))
-                            .clicked()
-                        {
-                            self.next_layer();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        let visibility_icon = if visible { EYE } else { EYE_SLASH };
-
-                        if ui
-                            .add_sized(icon_size, egui::Button::new(visibility_icon))
-                            .clicked()
-                        {
-                            self.layers[layer_index].visible = !self.layers[layer_index].visible;
-                        }
-
-                        if ui.add_sized(icon_size, egui::Button::new(TRASH)).clicked() {
-                            self.delete_layer(layer_index);
-                        }
-                    });
-                    ui.label(&self.layers[layer_index].name);
-                });
-
-                ui.separator();
-
-                self.vertical_frame_strip(ui, layer_index);
-            });
-        }
-    }
-
-    fn full_view(&mut self, ui: &mut egui::Ui, horizontal: bool) {
-        ui.set_width(ui.available_width());
-        ui.set_height(ui.available_height());
-        let available = ui.available_size();
-
-        ui.allocate_ui(available, |ui| {
-            if horizontal {
-                egui::ScrollArea::vertical()
-                    .id_salt("timeline_vertical_scroll")
-                    .auto_shrink([false; 2])
-                    .show(ui, |ui| {
-                        for i in 0..self.layers.len() {
-                            ui.push_id(i, |ui| {
-                                self.horizontal_layer(ui, i);
-                            });
-
-                            ui.add_space(6.0);
-                        }
-                    });
+        // ----- scrolling --------------------------------------------------
+        let content = vec2(frames as f32 * m.cell_w + 40.0, layers as f32 * m.row_h);
+        let max_scroll = (content - cells.size()).max(Vec2::ZERO);
+        if ui.rect_contains_pointer(rect) {
+            let (delta, shift) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers.shift));
+            if shift {
+                self.scroll.x -= delta.y + delta.x;
             } else {
-                egui::ScrollArea::horizontal()
-                    .id_salt("timeline_horizontal_scroll")
-                    .auto_shrink([false; 2])
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            for i in 0..self.layers.len() {
-                                ui.push_id(i, |ui| {
-                                    self.vertical_layer(ui, i);
-                                });
-
-                                ui.add_space(8.0);
-                            }
-                        });
-                    });
+                self.scroll.x -= delta.x;
+                self.scroll.y -= delta.y;
             }
-        });
-    }
-
-    fn horizontal_layer(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        ui.group(|ui| {
-            ui.set_width(ui.available_width());
-
-            ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(
-                    Vec2::new(170.0, 72.0),
-                    Layout::top_down(Align::LEFT),
-                    |ui| {
-                        self.layer_header_horizontal(ui, layer_index);
-                    },
-                );
-
-                ui.separator();
-
-                egui::ScrollArea::horizontal()
-                    .auto_shrink([false; 2])
-                    .show(ui, |ui| {
-                        self.horizontal_frame_strip(ui, layer_index);
-                    });
-            });
-        });
-    }
-
-    fn vertical_layer(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        ui.group(|ui| {
-            ui.allocate_ui_with_layout(
-                Vec2::new(120.0, 120.0),
-                Layout::top_down(Align::Center),
-                |ui| {
-                    self.layer_header_vertical(ui, layer_index);
-                },
-            );
-
-            ui.separator();
-
-            egui::ScrollArea::vertical()
-                .auto_shrink([false; 2])
-                .show(ui, |ui| {
-                    self.vertical_frame_strip(ui, layer_index);
-                });
-        });
-    }
-
-    fn layer_header_horizontal(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        let layer_name = self.layers[layer_index].name.clone();
-
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(layer_name).strong());
-
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(BACKSPACE).clicked() {
-                    self.delete_frame(self.current_frame);
-                }
-            });
-        });
-    }
-
-    fn layer_header_vertical(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        let layer_name = self.layers[layer_index].name.clone();
-
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new(layer_name).strong());
-
-            if ui.button(BACKSPACE).clicked() {
-                self.delete_frame(self.current_frame);
+        }
+        // Follow the playhead when it moves (playback, shortcuts).
+        if editor.frame != self.last_frame {
+            let x = editor.frame as f32 * m.cell_w;
+            if x < self.scroll.x {
+                self.scroll.x = x;
+            } else if x + m.cell_w > self.scroll.x + cells.width() {
+                self.scroll.x = x + m.cell_w - cells.width();
             }
-        });
-    }
+            self.last_frame = editor.frame;
+        }
+        self.scroll = self.scroll.clamp(Vec2::ZERO, max_scroll);
 
-    fn horizontal_frame_strip(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        ui.horizontal(|ui| {
-            for frame_index in 0..self.frame_count {
-                ui.push_id(frame_index, |ui| {
-                    self.frame_button(ui, layer_index, frame_index);
-                });
+        let frame_at = |x: f32, scroll: f32| ((x - cells.left() + scroll) / m.cell_w).floor().max(0.0) as usize;
+        let row_layer = |row: usize| layers - 1 - row;
+        let row_at = |y: f32, scroll: f32| ((y - cells.top() + scroll) / m.row_h).floor().max(0.0) as usize;
+
+        // ----- input: ruler scrub ----------------------------------------
+        let ruler_resp = ui.interact(ruler, ui.id().with("ruler"), Sense::click_and_drag());
+        if (ruler_resp.clicked() || ruler_resp.dragged())
+            && let Some(p) = ruler_resp.interact_pointer_pos()
+        {
+            editor.playing = false;
+            editor.set_frame(frame_at(p.x, self.scroll.x).min(frames - 1));
+        }
+
+        // ----- input: cells -----------------------------------------------
+        let cells_resp = ui.interact(cells, ui.id().with("cells"), Sense::click_and_drag());
+        let pick = |editor: &mut Editor, p: Pos2, scroll: Vec2, set_layer: bool| {
+            let row = row_at(p.y, scroll.y);
+            if set_layer && row < layers {
+                editor.set_layer(row_layer(row));
             }
-        });
-    }
-
-    fn vertical_frame_strip(&mut self, ui: &mut egui::Ui, layer_index: usize) {
-        ui.vertical(|ui| {
-            for frame_index in 0..self.frame_count {
-                ui.push_id(frame_index, |ui| {
-                    self.frame_button(ui, layer_index, frame_index);
-                });
+            editor.playing = false;
+            editor.set_frame(frame_at(p.x, scroll.x).min(frames - 1));
+        };
+        if cells_resp.clicked() || cells_resp.secondary_clicked() {
+            if let Some(p) = cells_resp.interact_pointer_pos() {
+                pick(editor, p, self.scroll, true);
             }
-        });
-    }
+        } else if cells_resp.dragged() {
+            if platform == Platform::Mobile {
+                // On touch screens dragging the grid scrolls it.
+                self.scroll -= cells_resp.drag_delta();
+                self.scroll = self.scroll.clamp(Vec2::ZERO, max_scroll);
+            } else if let Some(p) = cells_resp.interact_pointer_pos() {
+                pick(editor, p, self.scroll, cells_resp.drag_started());
+            }
+        }
+        cells_resp.context_menu(|ui| cell_menu(ui, editor));
 
-    fn frame_button(&mut self, ui: &mut egui::Ui, layer_index: usize, frame_index: usize) {
-        let selected = self.current_frame == frame_index && self.current_layer == layer_index;
-
-        let response = ui.add_sized(
-            [64.0, 36.0],
-            egui::Button::new((frame_index + 1).to_string()).selected(selected),
+        // ----- painting ----------------------------------------------------
+        let painter = ui.painter_at(rect);
+        let visuals = ui.visuals();
+        painter.rect_filled(rect, 0.0, visuals.extreme_bg_color);
+        painter.rect_filled(ruler, 0.0, visuals.panel_fill);
+        painter.rect_filled(
+            Rect::from_min_max(rect.min, pos2(headers.right(), ruler.bottom())),
+            0.0,
+            visuals.panel_fill,
+        );
+        painter.text(
+            pos2(rect.left() + 8.0, rect.top() + m.ruler_h * 0.5),
+            Align2::LEFT_CENTER,
+            format!("{layers} layer{}", if layers == 1 { "" } else { "s" }),
+            FontId::proportional(11.0),
+            Color32::from_gray(140),
         );
 
-        if response.clicked() {
-            self.current_frame = frame_index;
+        let scroll = self.scroll;
+        let first_visible = (scroll.x / m.cell_w).floor() as usize;
+        let last_visible = (((scroll.x + cells.width()) / m.cell_w).ceil() as usize).min(frames);
+        let x_of = |f: usize| cells.left() + f as f32 * m.cell_w - scroll.x;
+        let y_of = |row: usize| cells.top() + row as f32 * m.row_h - scroll.y;
 
-            self.current_layer = layer_index;
-        }
-    }
-
-    fn add_frame(&mut self) {
-        self.frame_count += 1;
-    }
-
-    fn add_layer(&mut self) {
-        self.layers.push(Layer {
-            name: format!("Layer {}", self.layers.len() + 1,),
-            visible: true,
-        });
-    }
-
-    fn delete_layer(&mut self, layer_index: usize) {
-        if self.layers.len() <= 1 {
-            return;
-        }
-
-        self.layers.remove(layer_index);
-
-        self.current_layer = self.current_layer.min(self.layers.len() - 1);
-    }
-
-    fn delete_frame(&mut self, _frame_index: usize) {
-        if self.frame_count <= 1 {
-            return;
+        // Ruler ticks and labels.
+        let label_every = if m.cell_w >= 10.0 { 5 } else { 10 };
+        let ruler_painter = painter.with_clip_rect(ruler);
+        for f in first_visible..last_visible {
+            let x = x_of(f);
+            let number = f + 1;
+            let major = number % label_every == 0 || number == 1;
+            let h = if major { 8.0 } else { 4.0 };
+            ruler_painter.line_segment(
+                [pos2(x, ruler.bottom() - h), pos2(x, ruler.bottom())],
+                Stroke::new(1.0_f32, Color32::from_gray(80)),
+            );
+            if major {
+                ruler_painter.text(
+                    pos2(x + 2.0, ruler.top() + 3.0),
+                    Align2::LEFT_TOP,
+                    number.to_string(),
+                    FontId::monospace(10.0),
+                    Color32::from_gray(150),
+                );
+            }
         }
 
-        self.frame_count -= 1;
+        // Cells.
+        let cell_painter = painter.with_clip_rect(cells);
+        let end_x = x_of(frames);
+        for row in 0..layers {
+            let li = row_layer(row);
+            let layer = &editor.doc.layers[li];
+            let y = y_of(row);
+            let row_rect = Rect::from_min_max(pos2(cells.left(), y), pos2(end_x.min(cells.right()), y + m.row_h));
+            if !cell_painter.clip_rect().intersects(row_rect.expand(m.row_h)) {
+                continue;
+            }
 
-        self.current_frame = self.current_frame.min(self.frame_count - 1);
+            let current_row = li == editor.layer;
+            let row_bg = if current_row { Color32::from_rgb(34, 36, 42) } else { Color32::from_rgb(25, 26, 30) };
+            cell_painter.rect_filled(row_rect, 0.0, row_bg);
+
+            // Every 5th frame gets a slightly lighter column.
+            for f in first_visible..last_visible {
+                if (f + 1) % 5 == 0 {
+                    let r = Rect::from_min_size(pos2(x_of(f), y), vec2(m.cell_w, m.row_h));
+                    cell_painter.rect_filled(r, 0.0, Color32::from_white_alpha(6));
+                }
+            }
+
+            // Exposure bars and key markers.
+            let dim = !layer.visible;
+            let bar = if current_row { theme::ACCENT_DIM } else { Color32::from_rgb(64, 67, 76) };
+            let bar = if dim { bar.gamma_multiply(0.4) } else { bar };
+            for (&key, drawing) in &layer.keys {
+                if key >= frames {
+                    break;
+                }
+                let end = layer.exposure_end(key, frames);
+                let x0 = x_of(key);
+                let x1 = x_of(end + 1);
+                if x1 < cells.left() || x0 > cells.right() {
+                    continue;
+                }
+                let bar_rect = Rect::from_min_max(pos2(x0 + 1.0, y + 5.0), pos2(x1 - 1.0, y + m.row_h - 5.0));
+                cell_painter.rect_filled(bar_rect, CornerRadius::same(4), bar);
+                let c = pos2(x0 + m.cell_w * 0.5, y + m.row_h * 0.5);
+                let r = (m.cell_w.min(m.row_h) * 0.28).max(3.0);
+                let marker = if current_row { theme::ACCENT } else { Color32::from_gray(200) };
+                if drawing.shapes.is_empty() {
+                    cell_painter.circle_stroke(c, r, Stroke::new(1.5_f32, marker));
+                } else {
+                    cell_painter.circle_filled(c, r, marker);
+                }
+            }
+
+            cell_painter.line_segment(
+                [pos2(cells.left(), y + m.row_h), pos2(end_x, y + m.row_h)],
+                Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)),
+            );
+        }
+
+        // Selected cell and playhead.
+        if let Some(row) = (0..layers).find(|&r| row_layer(r) == editor.layer) {
+            let r = Rect::from_min_size(pos2(x_of(editor.frame), y_of(row)), vec2(m.cell_w, m.row_h));
+            cell_painter.rect_stroke(r.shrink(0.5), 2.0, Stroke::new(1.5_f32, Color32::WHITE), egui::StrokeKind::Inside);
+        }
+        let px = x_of(editor.frame) + m.cell_w * 0.5;
+        if px >= ruler.left() && px <= ruler.right() {
+            painter.line_segment([pos2(px, ruler.top()), pos2(px, rect.bottom())], Stroke::new(1.5_f32, theme::ACCENT));
+            let head = Rect::from_center_size(pos2(px, ruler.top() + m.ruler_h * 0.5), vec2(m.cell_w.max(14.0), m.ruler_h - 4.0));
+            painter.rect_filled(head, 3.0, theme::ACCENT);
+            painter.text(
+                head.center(),
+                Align2::CENTER_CENTER,
+                (editor.frame + 1).to_string(),
+                FontId::monospace(10.0),
+                Color32::BLACK,
+            );
+        }
+
+        // Layer headers.
+        self.headers(ui, editor, m, headers, &y_of);
     }
 
-    fn prev_layer(&mut self) {
-        if self.layers.is_empty() {
-            return;
-        }
+    fn headers(&mut self, ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, area: Rect, y_of: &dyn Fn(usize) -> f32) {
+        let layers = editor.doc.layers.len();
+        let painter = ui.painter_at(area);
+        painter.rect_filled(area, 0.0, ui.visuals().panel_fill);
 
-        if self.current_layer == 0 {
-            self.current_layer = self.layers.len() - 1;
-        } else {
-            self.current_layer -= 1;
+        let icon_w = m.row_h.min(30.0);
+        for row in 0..layers {
+            let li = layers - 1 - row;
+            let y = y_of(row);
+            let row_rect = Rect::from_min_size(pos2(area.left(), y), vec2(area.width(), m.row_h));
+            if !area.intersects(row_rect) {
+                continue;
+            }
+            let current = li == editor.layer;
+            if current {
+                painter.rect_filled(row_rect, 0.0, Color32::from_rgb(44, 46, 54));
+                painter.rect_filled(
+                    Rect::from_min_size(row_rect.min, vec2(3.0, m.row_h)),
+                    0.0,
+                    theme::ACCENT,
+                );
+            }
+
+            let eye_rect = Rect::from_min_size(pos2(row_rect.left() + 4.0, y), vec2(icon_w, m.row_h));
+            let lock_rect = eye_rect.translate(vec2(icon_w, 0.0));
+            let name_rect = Rect::from_min_max(pos2(lock_rect.right() + 4.0, y), row_rect.right_bottom());
+
+            let layer_id = editor.doc.layers[li].id;
+            let id = ui.id().with(("layer_header", layer_id));
+
+            let eye = ui.interact(eye_rect.intersect(area), id.with("eye"), Sense::click()).on_hover_text("Show / hide");
+            if eye.clicked() {
+                editor.checkpoint();
+                let l = &mut editor.doc.layers[li];
+                l.visible = !l.visible;
+            }
+            let lock = ui.interact(lock_rect.intersect(area), id.with("lock"), Sense::click()).on_hover_text("Lock / unlock");
+            if lock.clicked() {
+                editor.checkpoint();
+                let l = &mut editor.doc.layers[li];
+                l.locked = !l.locked;
+            }
+            let name = ui.interact(name_rect.intersect(area), id.with("name"), Sense::click());
+            if name.clicked() {
+                editor.set_layer(li);
+            }
+            if name.double_clicked() {
+                self.rename = Some((layer_id, editor.doc.layers[li].name.clone()));
+            }
+
+            let layer = &editor.doc.layers[li];
+            let dim = Color32::from_gray(110);
+            let on = Color32::from_gray(210);
+            painter.text(
+                eye_rect.center(),
+                Align2::CENTER_CENTER,
+                if layer.visible { icon::EYE } else { icon::EYE_SLASH },
+                FontId::proportional(15.0),
+                if eye.hovered() { Color32::WHITE } else if layer.visible { on } else { dim },
+            );
+            painter.text(
+                lock_rect.center(),
+                Align2::CENTER_CENTER,
+                if layer.locked { icon::LOCK } else { icon::LOCK_OPEN },
+                FontId::proportional(15.0),
+                if lock.hovered() { Color32::WHITE } else if layer.locked { theme::ACCENT } else { dim },
+            );
+
+            let renaming = self.rename.as_ref().is_some_and(|(id, _)| *id == layer_id);
+            if renaming {
+                let (_, text) = self.rename.as_mut().unwrap();
+                let edit = ui.put(
+                    name_rect.shrink2(vec2(0.0, 3.0)),
+                    egui::TextEdit::singleline(text).font(egui::TextStyle::Body),
+                );
+                edit.request_focus();
+                let done = edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if done {
+                    let (_, text) = self.rename.take().unwrap();
+                    let text = text.trim().to_string();
+                    if !text.is_empty() && text != editor.doc.layers[li].name {
+                        editor.checkpoint();
+                        editor.doc.layers[li].name = text;
+                    }
+                }
+            } else {
+                let color = if current { Color32::WHITE } else if layer.visible { on } else { dim };
+                painter.text(
+                    pos2(name_rect.left(), name_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &layer.name,
+                    FontId::proportional(13.0),
+                    color,
+                );
+            }
+            painter.line_segment(
+                [pos2(area.left(), y + m.row_h), pos2(area.right(), y + m.row_h)],
+                Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)),
+            );
         }
+        painter.line_segment([area.right_top(), area.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)));
     }
+}
 
-    fn next_layer(&mut self) {
-        if self.layers.is_empty() {
-            return;
-        }
-
-        self.current_layer = (self.current_layer + 1) % self.layers.len();
+fn cell_menu(ui: &mut egui::Ui, editor: &mut Editor) {
+    let editable = editor.layer_editable();
+    let is_key = editor.current_layer().is_key(editor.frame);
+    if ui.add_enabled(editable, egui::Button::new("New blank keyframe")).clicked() {
+        editor.insert_blank_key();
+        ui.close();
+    }
+    if ui.add_enabled(editable, egui::Button::new("Duplicate keyframe")).clicked() {
+        editor.duplicate_key();
+        ui.close();
+    }
+    if ui.add_enabled(editable && is_key, egui::Button::new("Clear keyframe")).clicked() {
+        editor.clear_key();
+        ui.close();
+    }
+    ui.separator();
+    if ui.button("Insert frame").clicked() {
+        editor.insert_frame();
+        ui.close();
+    }
+    if ui.add_enabled(editor.doc.frame_count > 1, egui::Button::new("Delete frame")).clicked() {
+        editor.delete_frame();
+        ui.close();
     }
 }

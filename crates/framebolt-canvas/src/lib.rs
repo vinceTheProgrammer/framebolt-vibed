@@ -15,7 +15,6 @@ pub struct CanvasRenderer {
     size: (u32, u32),
     pub pipeline: Option<wgpu::RenderPipeline>,
     current_format: Option<wgpu::TextureFormat>,
-    camera: Camera2D,
     static_resources: Option<StaticResources>,
 }
 
@@ -33,7 +32,6 @@ impl CanvasRenderer {
             size: (0, 0),
             current_format: None,
             pipeline: None,
-            camera: Camera2D::default(),
             static_resources: None,
         }
     }
@@ -54,7 +52,7 @@ impl CanvasRenderer {
             label: Some("camera layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -81,25 +79,14 @@ impl CanvasRenderer {
             }],
         });
 
+        // A unit quad; the vertex shader scales it to the paper size.
         let canvas_vertices = [
-            Vertex {
-                position: [-960.0, -540.0],
-            }, // bottom-left
-            Vertex {
-                position: [960.0, -540.0],
-            }, // bottom-right
-            Vertex {
-                position: [960.0, 540.0],
-            }, // top-right
-            Vertex {
-                position: [-960.0, -540.0],
-            }, // bottom-left
-            Vertex {
-                position: [960.0, 540.0],
-            }, // top-right
-            Vertex {
-                position: [-960.0, 540.0],
-            }, // top-left
+            Vertex { position: [-1.0, -1.0] },
+            Vertex { position: [1.0, -1.0] },
+            Vertex { position: [1.0, 1.0] },
+            Vertex { position: [-1.0, -1.0] },
+            Vertex { position: [1.0, 1.0] },
+            Vertex { position: [-1.0, 1.0] },
         ];
 
         let vertex_buffer = wgpu::util::DeviceExt::create_buffer_init(
@@ -266,31 +253,45 @@ impl CanvasRenderer {
         queue.submit(Some(encoder.finish()));
     }
 
-    pub fn apply_camera_command(&mut self, command: CameraCommand, width: f32, height: f32) {
-        let viewport = glam::vec2(width, height);
-
-        let _world_pivot = self.camera.screen_to_world(command.pivot, viewport);
-
-        self.camera.apply(command, viewport);
-    }
-
-    pub fn update_camera(&mut self, queue: &wgpu::Queue, width: f32, height: f32) {
-        let view = Mat4::from_quat(Quat::from_rotation_z(-self.camera.rotation))
-            * Mat4::from_translation(-self.camera.position.extend(0.0));
+    /// Upload the camera and paper for the next paint. `width`/`height` are
+    /// the viewport size in the same units the camera's zoom is expressed in
+    /// (egui points), `paper_size` is the document size and `paper_color` its
+    /// background as sRGB-encoded 0..1 RGBA.
+    pub fn update_camera(
+        &mut self,
+        queue: &wgpu::Queue,
+        camera: &Camera2D,
+        width: f32,
+        height: f32,
+        paper_size: [f32; 2],
+        paper_color: [f32; 4],
+    ) {
+        let view = Mat4::from_quat(Quat::from_rotation_z(-camera.rotation))
+            * Mat4::from_translation(-camera.position.extend(0.0));
 
         let proj = Mat4::orthographic_rh(
-            -width / (2.0 * self.camera.zoom),
-            width / (2.0 * self.camera.zoom),
-            -height / (2.0 * self.camera.zoom),
-            height / (2.0 * self.camera.zoom),
+            -width / (2.0 * camera.zoom),
+            width / (2.0 * camera.zoom),
+            -height / (2.0 * camera.zoom),
+            height / (2.0 * camera.zoom),
             -1.0,
             1.0,
         );
 
         let view_proj = proj * view;
 
+        // sRGB render targets expect linear values from the shader.
+        let paper_color = if self.current_format.is_some_and(|f| f.is_srgb()) {
+            let [r, g, b, a] = paper_color;
+            [srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), a]
+        } else {
+            paper_color
+        };
+
         let uniform = CameraUniform {
             view_proj: view_proj.to_cols_array_2d(),
+            paper_half_size: [paper_size[0] * 0.5, paper_size[1] * 0.5, 0.0, 0.0],
+            paper_color,
         };
 
         queue.write_buffer(
@@ -316,6 +317,14 @@ impl CanvasRenderer {
     }
 }
 
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
@@ -326,6 +335,8 @@ struct Vertex {
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct CameraUniform {
     pub view_proj: [[f32; 4]; 4],
+    pub paper_half_size: [f32; 4],
+    pub paper_color: [f32; 4],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -362,7 +373,7 @@ impl Default for Camera2D {
             position: Vec2::ZERO,
             zoom: 1.0,
             rotation: 0.0,
-            min_zoom: 0.1,
+            min_zoom: 0.02,
             max_zoom: 20.0,
         }
     }
@@ -404,12 +415,40 @@ impl Camera2D {
 
     pub fn world_to_screen(&self, world: Vec2, viewport: Vec2) -> Vec2 {
         let relative = (world - self.position) * self.zoom;
-        let rotated = Mat2::from_angle(self.rotation) * relative;
+        let rotated = Mat2::from_angle(-self.rotation) * relative;
 
         Vec2::new(viewport.x * 0.5 + rotated.x, viewport.y * 0.5 - rotated.y)
     }
 
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// Centre `size` (world units) in the viewport with a margin, unrotated.
+    pub fn fit(&mut self, size: Vec2, viewport: Vec2, margin: f32) {
+        let usable = (viewport - Vec2::splat(margin * 2.0)).max(Vec2::splat(1.0));
+        let zoom = (usable.x / size.x).min(usable.y / size.y);
+        self.position = Vec2::ZERO;
+        self.rotation = 0.0;
+        self.zoom = zoom.clamp(self.min_zoom, self.max_zoom);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screen_world_round_trip_with_rotation() {
+        let camera = Camera2D {
+            position: Vec2::new(30.0, -12.0),
+            zoom: 1.7,
+            rotation: 0.6,
+            ..Default::default()
+        };
+        let viewport = Vec2::new(800.0, 600.0);
+        let screen = Vec2::new(123.0, 456.0);
+        let back = camera.world_to_screen(camera.screen_to_world(screen, viewport), viewport);
+        assert!((back - screen).length() < 1e-3, "{back:?}");
     }
 }

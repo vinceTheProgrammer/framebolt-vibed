@@ -1,3 +1,7 @@
+pub mod encoder;
+
+pub use encoder::{EncoderConfig, RgbaEncoder, missing_elements};
+
 use gstreamer as gst;
 
 pub fn gstreamer_report() -> String {

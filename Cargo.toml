@@ -11,6 +11,7 @@ members = [
     "crates/framebolt-gstreamer",
     "crates/framebolt-media",
     "crates/framebolt-canvas",
+    "crates/framebolt-document",
     "crates/framebolt-egui",
     "platforms/desktop",
     "platforms/android",
@@ -29,6 +30,8 @@ version = "0.1.18"
 [workspace.dependencies]
 framebolt-core = { path = "crates/framebolt-core" }
 framebolt-egui = { path = "crates/framebolt-egui" }
+framebolt-document = { path = "crates/framebolt-document" }
+framebolt-media = { path = "crates/framebolt-media" }
 glam = "0.32.1"
 eframe = { version = "0.33.3", default-features = false }
 egui = "0.33.3"

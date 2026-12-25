@@ -3,4 +3,12 @@ name = "framebolt-media"
 edition.workspace = true
 version.workspace = true
 
+# Rasterises documents on the CPU (tiny-skia) and encodes them with GStreamer.
+
 [dependencies]
+framebolt-document.workspace = true
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+
+# GStreamer is not wired up for iOS yet (needs the static GStreamer iOS SDK).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+framebolt-gstreamer = { path = "../framebolt-gstreamer" }

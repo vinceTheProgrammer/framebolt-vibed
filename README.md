@@ -73,9 +73,24 @@ says the app "could not be verified". To open it anyway, either:
 - remove the quarantine flag: `xattr -dr com.apple.quarantine /path/to/framebolt.app`
 ### No GPU / VMs
 On machines where wgpu finds no GPU adapter (e.g. macOS VMs without Metal), Framebolt falls back to
-OpenGL: the UI works, but the canvas is disabled. Set `FRAMEBOLT_RENDERER=wgpu` or `=glow` to force
+OpenGL. Everything, the canvas included, still works: the artwork is drawn with egui's painter. Set `FRAMEBOLT_RENDERER=wgpu` or `=glow` to force
 a renderer. If startup fails entirely, Framebolt shows an error dialog and prints the error to stderr.
 
+
+# Using the editor
+Framebolt is a frame-by-frame vector animation editor.
+
+- **Canvas**: left drag uses the current tool; middle drag or Space + drag pans; the wheel zooms;
+  right drag rotates the view. On touch screens one finger draws and two fingers pan, zoom and rotate.
+- **Tools**: Brush (B), Eraser (E), Fill (G), Eyedropper (I), Lasso select (L), Move (V), Rotate (R),
+  Scale (S), Rectangle (U), Ellipse (O). Shift constrains shapes/rotation and adds to selections.
+  `[` / `]` change the brush size. A brush stroke that ends where it began becomes a fillable shape.
+- **Timeline**: a dot is a keyframe (hollow = empty drawing), the bar after it is how long that drawing
+  stays on screen. F6 new blank keyframe, Shift+F6 duplicate keyframe, F5 insert frame, `,` / `.` step,
+  Enter play. Right-click the grid for more. Onion skin shows the previous (red) and next (green) keys.
+- **Files**: projects save as `.framebolt` (JSON). File → Export Animation (Ctrl+E) renders MP4 (H.264),
+  WebM (VP9) or a PNG sequence through GStreamer; formats whose plugins are missing are greyed out.
+- `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.
 
 # Mobile
 
@@ -159,6 +174,8 @@ The .ipa lands in `dist/ios/`. It is unsigned: re-sign it or install it with a s
 - `crates` - subprojects of Framebolt to make it easier to reason about things
 
 - `crates/framebolt-canvas` - the heart of Framebolt. Handles everything related to rendering graphics to the canvas
+
+- `crates/framebolt-document` - the animation document (layers, keyframes, vector shapes), editing operations and undo history. No UI or GPU code, so it is easy to test
 
 - `crates/framebolt-core` - the brain of Framebolt. Holds all essential core state and functionality
 

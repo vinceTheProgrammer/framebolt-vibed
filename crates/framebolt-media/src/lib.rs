@@ -1,14 +1,7 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Turning documents into pixels and video files.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub mod export;
+pub mod raster;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use export::{ExportFormat, ExportHandle, ExportSettings, ExportState, available_formats};
+pub use raster::render_frame;

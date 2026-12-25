@@ -1,155 +1,147 @@
-use crate::panels::Panel;
+use egui::Vec2;
+use egui_phosphor::regular as icon;
+use framebolt_document::{Rgba, Tool};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    Brush,
-    Eraser,
-    Fill,
-    Eyedropper,
-    Move,
-    Rotate,
-    Scale,
-    Rectangle,
-    Ellipse,
-    Lasso,
-}
+use crate::{
+    panels::{Panel, PanelContext, PanelId, Platform},
+    theme, widgets,
+};
 
-pub struct ToolsPanel {
-    pub selected_tool: Tool,
+#[derive(Default)]
+pub struct ToolsPanel;
+
+pub fn tool_icon(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Brush => icon::PAINT_BRUSH,
+        Tool::Eraser => icon::ERASER,
+        Tool::Fill => icon::PAINT_BUCKET,
+        Tool::Eyedropper => icon::EYEDROPPER,
+        Tool::Move => icon::ARROWS_OUT_CARDINAL,
+        Tool::Rotate => icon::ARROWS_CLOCKWISE,
+        Tool::Scale => icon::ARROWS_OUT,
+        Tool::Rectangle => icon::RECTANGLE,
+        Tool::Ellipse => icon::CIRCLE,
+        Tool::Lasso => icon::LASSO,
+    }
 }
 
 impl Panel for ToolsPanel {
-    fn id(&self) -> super::PanelId {
-        super::PanelId::Tools
+    fn id(&self) -> PanelId {
+        PanelId::Tools
     }
 
     fn title(&self) -> &'static str {
         "Tools"
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut super::PanelContext) {
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
+        let touch = ctx.platform == Platform::Mobile;
+        let button = if touch { 46.0 } else { 36.0 };
+        let gap = 4.0;
         let available = ui.available_size();
+        let editor = &mut ctx.shared.editor;
 
-        let compact_width = available.x < 100.0;
-        let compact_height = available.y < 100.0;
-
-        let tools = [
-            (Tool::Brush, egui_phosphor::regular::PAINT_BRUSH, "Brush"),
-            (Tool::Eraser, egui_phosphor::regular::ERASER, "Eraser"),
-            (Tool::Fill, egui_phosphor::regular::PAINT_BUCKET, "Fill"),
-            (
-                Tool::Eyedropper,
-                egui_phosphor::regular::EYEDROPPER,
-                "Eyedropper",
-            ),
-            (Tool::Move, egui_phosphor::regular::HAND, "Move"),
-            (
-                Tool::Rotate,
-                egui_phosphor::regular::ARROWS_CLOCKWISE,
-                "Rotate",
-            ),
-            (Tool::Scale, egui_phosphor::regular::RULER, "Scale"),
-            (
-                Tool::Rectangle,
-                egui_phosphor::regular::RECTANGLE,
-                "Rectangle",
-            ),
-            (Tool::Ellipse, egui_phosphor::regular::CIRCLE, "Ellipse"),
-            (Tool::Lasso, egui_phosphor::regular::LASSO, "Lasso"),
-        ];
-
-        ui.add_space(6.0);
-
-        let icon_size = if compact_width || compact_height {
-            24.0
-        } else {
-            18.0
+        // A short, wide panel becomes a horizontal toolbar.
+        let horizontal = available.y < button * 2.5 && available.x > available.y;
+        let show_tool = |ui: &mut egui::Ui, editor: &mut framebolt_document::Editor, tool: Tool| {
+            let tip = format!("{} ({})", tool.name(), tool.shortcut());
+            if widgets::icon_button(ui, tool_icon(tool), &tip, editor.tool == tool, button).clicked() {
+                editor.tool = tool;
+            }
         };
 
-        // Horizontal toolbar mode
-        if compact_height {
-            egui::ScrollArea::horizontal()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for (tool, icon, label) in tools {
-                            self.tool_icon_button(ui, tool, icon, label, icon_size);
-                        }
-                    });
+        if horizontal {
+            egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for tool in Tool::ALL {
+                        show_tool(ui, editor, tool);
+                    }
+                    ui.separator();
+                    color_pair(ui, &mut editor.stroke_color, &mut editor.fill_color, button);
                 });
-
+            });
             return;
         }
 
-        // Vertical thin sidebar mode
-        if compact_width {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.add_space(4.0);
+            let columns = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, 5);
+            ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+            egui::Grid::new("tool_grid")
+                .spacing([gap, gap])
+                .min_col_width(button)
                 .show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        for (tool, icon, label) in tools {
-                            self.tool_icon_button(ui, tool, icon, label, icon_size);
+                for (i, tool) in Tool::ALL.into_iter().enumerate() {
+                    show_tool(ui, editor, tool);
+                    if (i + 1) % columns == 0 {
+                        ui.end_row();
+                    }
+                }
+            });
 
-                            ui.add_space(4.0);
-                        }
-                    });
-                });
+            ui.add_space(8.0);
+            ui.separator();
+            if columns >= 3 {
+                theme::section_heading(ui, "Colour");
+            }
+            color_pair(ui, &mut editor.stroke_color, &mut editor.fill_color, button);
 
-            return;
-        }
-
-        // Normal desktop-ish mode
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for (tool, icon, label) in tools {
-                self.tool_button(ui, tool, icon, label);
-
+            if columns >= 2 {
                 ui.add_space(4.0);
+                tool_size_slider(ui, editor);
             }
         });
     }
 }
 
-impl Default for ToolsPanel {
-    fn default() -> Self {
-        Self {
-            selected_tool: Tool::Brush,
-        }
+/// Overlapping stroke (front) and fill (back) swatches, plus a swap button.
+pub fn color_pair(ui: &mut egui::Ui, stroke: &mut Rgba, fill: &mut Rgba, size: f32) {
+    let swatch = Vec2::splat(size * 0.8);
+    // Stack the swatches in narrow strips (the mobile tool bar).
+    let narrow = ui.available_width() < swatch.x * 2.0 + 8.0;
+    let swatches = |ui: &mut egui::Ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+        widgets::color_picker_swatch(ui, stroke, swatch, "Stroke colour");
+        widgets::color_picker_swatch(ui, fill, swatch, "Fill colour");
+    };
+    if narrow {
+        ui.vertical_centered(swatches);
+    } else {
+        ui.horizontal(swatches);
+    }
+    let label = if narrow {
+        icon::ARROWS_LEFT_RIGHT.to_string()
+    } else {
+        format!("{}  Swap", icon::ARROWS_LEFT_RIGHT)
+    };
+    let swap = |ui: &mut egui::Ui| {
+        ui.small_button(label)
+            .on_hover_text("Swap stroke and fill colours")
+            .clicked()
+    };
+    let clicked = if narrow { ui.vertical_centered(swap).inner } else { swap(ui) };
+    if clicked {
+        std::mem::swap(stroke, fill);
     }
 }
 
-impl ToolsPanel {
-    fn tool_button(&mut self, ui: &mut egui::Ui, tool: Tool, icon: &str, label: &str) {
-        let selected = self.selected_tool == tool;
-
-        let text = format!("{icon}  {label}");
-
-        let response = ui.selectable_label(selected, text);
-
-        if response.clicked() {
-            self.selected_tool = tool;
+/// Brush width or eraser radius, whichever the current tool uses.
+pub fn tool_size_slider(ui: &mut egui::Ui, editor: &mut framebolt_document::Editor) {
+    match editor.tool {
+        Tool::Eraser => {
+            ui.add(
+                egui::Slider::new(&mut editor.eraser_radius, 1.0..=200.0)
+                    .logarithmic(true)
+                    .text("Radius"),
+            );
         }
-    }
-
-    fn tool_icon_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        tool: Tool,
-        icon: &str,
-        label: &str,
-        size: f32,
-    ) {
-        let selected = self.selected_tool == tool;
-
-        let button = egui::Button::new(egui::RichText::new(icon).size(size))
-            .min_size(egui::vec2(size + 16.0, size + 16.0))
-            .selected(selected);
-
-        let response = ui.add(button);
-
-        if response.clicked() {
-            self.selected_tool = tool;
+        Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
+            ui.add(
+                egui::Slider::new(&mut editor.brush_width, 0.5..=200.0)
+                    .logarithmic(true)
+                    .text("Width"),
+            );
         }
-
-        response.on_hover_text(label);
+        _ => {}
     }
 }

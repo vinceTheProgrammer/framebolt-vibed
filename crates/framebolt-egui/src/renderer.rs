@@ -14,7 +14,7 @@ pub struct RenderContext<'a> {
 }
 
 pub fn prepare_renderer_then<F>(
-    ctx: &egui::Context,
+    _ctx: &egui::Context,
     render: &RenderContext<'_>,
     shared: &mut SharedApp,
     f: F,
@@ -37,7 +37,7 @@ where
         );
     }
 
-    ctx.request_repaint();
+    // Repaint on demand (input, playback, export) instead of every frame.
 
     f(render.queue, shared);
 }

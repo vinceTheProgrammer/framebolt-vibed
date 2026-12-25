@@ -1,27 +1,27 @@
+use egui::{Align2, Color32, RichText, Sense};
+use egui_phosphor::regular as icon;
+use framebolt_canvas::Camera2D;
+use framebolt_document::glam::Vec2;
+
 use crate::{
     callback::MyCallback,
-    input::handle_canvas_input,
-    panels::{Panel, PanelContext, PanelId},
+    input::{CanvasInteractionState, handle_canvas_input},
+    paint::{self, View},
+    panels::{Panel, PanelContext, PanelId, Platform},
+    theme,
+    tools::ToolState,
+    widgets,
 };
 
+#[derive(Default)]
 pub struct CanvasPanel {
+    camera: Camera2D,
     interaction_state: CanvasInteractionState,
-}
-
-pub struct CanvasInteractionState {
-    pub rotation_pivot: Option<glam::Vec2>,
-    pub last_touch_center: Option<egui::Pos2>,
-}
-
-impl Default for CanvasPanel {
-    fn default() -> Self {
-        Self {
-            interaction_state: CanvasInteractionState {
-                rotation_pivot: None,
-                last_touch_center: None,
-            },
-        }
-    }
+    tools: ToolState,
+    /// Viewport size the camera was last fitted to. While the user has not
+    /// moved the view, the paper is refitted whenever the panel resizes.
+    fitted_to: Option<Vec2>,
+    navigated: bool,
 }
 
 impl Panel for CanvasPanel {
@@ -34,51 +34,167 @@ impl Panel for CanvasPanel {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
-        let (Some(renderer), Some(queue)) = (ctx.shared.renderer.as_ref(), ctx.queue) else {
-            show_canvas_unavailable(ui);
-            return;
+        let size = ui.available_size();
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let viewport = Vec2::new(rect.width(), rect.height());
+        let doc_size = {
+            let doc = &ctx.shared.editor.doc;
+            Vec2::new(doc.width as f32, doc.height as f32)
         };
 
-        let size = ui.available_size();
+        let resized = self.fitted_to != Some(viewport) && !self.navigated;
+        if (resized || ctx.shared.fit_request) && rect.width() > 1.0 {
+            self.camera.fit(doc_size, viewport, 32.0);
+            self.fitted_to = Some(viewport);
+            self.navigated = false;
+            ctx.shared.fit_request = false;
+        }
+        let camera_before = (self.camera.position, self.camera.zoom, self.camera.rotation);
 
-        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::drag());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 15, 18));
 
         handle_canvas_input(
             ui,
-            renderer.clone(),
+            &mut self.camera,
             &mut self.interaction_state,
+            &mut self.tools,
+            &mut ctx.shared.editor,
             ctx.platform,
             rect,
             &response,
         );
 
-        let ppp = ui.ctx().pixels_per_point();
-
-        {
-            let mut renderer_guard = renderer.lock();
-
-            renderer_guard.update_camera(queue, rect.width() * ppp, rect.height() * ppp);
+        if (self.camera.position, self.camera.zoom, self.camera.rotation) != camera_before {
+            self.navigated = true;
         }
 
-        let callback = egui_wgpu::Callback::new_paint_callback(
-            rect,
-            MyCallback {
-                renderer: renderer.clone(),
-            },
-        );
+        let editor = &ctx.shared.editor;
+        let doc = &editor.doc;
 
-        ui.painter().add(callback);
+        // The paper comes from the GPU renderer when there is one, otherwise
+        // from egui's painter (OpenGL fallback).
+        match (ctx.shared.renderer.as_ref(), ctx.queue) {
+            (Some(renderer), Some(queue)) => {
+                let bg = doc.background;
+                let color = [bg.r(), bg.g(), bg.b(), bg.a()].map(|c| c as f32 / 255.0);
+                renderer.lock().update_camera(
+                    queue,
+                    &self.camera,
+                    rect.width(),
+                    rect.height(),
+                    [doc.width as f32, doc.height as f32],
+                    color,
+                );
+                painter.add(egui_wgpu::Callback::new_paint_callback(
+                    rect,
+                    MyCallback {
+                        renderer: renderer.clone(),
+                    },
+                ));
+            }
+            _ => {
+                paint::paint_paper(&painter, &View { camera: &self.camera, rect }, doc);
+            }
+        }
+
+        let view = View {
+            camera: &self.camera,
+            rect,
+        };
+        paint::paint_frame(&painter, &view, editor);
+        paint::paint_paper_border(&painter, &view, doc);
+        paint::paint_selection(&painter, &view, editor, theme::ACCENT);
+        self.tools.paint_preview(&painter, &view, editor, theme::ACCENT);
+
+        if response.hovered() && !matches!(editor.tool, framebolt_document::Tool::Move) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+
+        self.hud(ui, ctx, rect);
     }
 }
 
-/// Shown instead of the canvas when there is no wgpu device, i.e. when the app
-/// fell back to the OpenGL renderer because no compatible GPU was found.
-fn show_canvas_unavailable(ui: &mut egui::Ui) {
-    ui.centered_and_justified(|ui| {
-        ui.label(
-            "The canvas needs a GPU with Metal, Vulkan, DirectX 12 or OpenGL ES 3 support, \
-             and none was found.\n\
-             Framebolt is running in compatibility mode without it.",
+impl CanvasPanel {
+    /// Frame/layer readout and view buttons floating over the canvas.
+    fn hud(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext, rect: egui::Rect) {
+        let editor = &ctx.shared.editor;
+        let layer = editor.current_layer();
+        let painter = ui.painter_at(rect);
+
+        let mut info = format!(
+            "Frame {} / {}   ·   {}",
+            editor.frame + 1,
+            editor.doc.frame_count,
+            layer.name
         );
-    });
+        if layer.locked {
+            info.push_str("  (locked)");
+        } else if !layer.visible {
+            info.push_str("  (hidden)");
+        }
+        let galley = painter.layout_no_wrap(info, egui::FontId::proportional(12.5), Color32::from_gray(220));
+        let pos = rect.left_top() + egui::vec2(10.0, 10.0);
+        let bg = egui::Rect::from_min_size(pos, galley.size()).expand2(egui::vec2(8.0, 4.0));
+        painter.rect_filled(bg, 6.0, Color32::from_black_alpha(150));
+        painter.galley(pos, galley, Color32::WHITE);
+
+        let button = if ctx.platform == Platform::Mobile { 40.0 } else { 28.0 };
+        let area_pos = rect.right_top() + egui::vec2(-10.0, 10.0);
+        egui::Area::new(ui.id().with("canvas_hud"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(area_pos)
+            .pivot(Align2::RIGHT_TOP)
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_black_alpha(150))
+                    .corner_radius(8.0)
+                    .inner_margin(4.0)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            let center = Vec2::new(rect.width() * 0.5, rect.height() * 0.5);
+                            let viewport = Vec2::new(rect.width(), rect.height());
+                            if widgets::action_button(ui, icon::MINUS, "Zoom out", button).clicked() {
+                                self.zoom_by(0.8, center, viewport);
+                                self.navigated = true;
+                            }
+                            let zoom = format!("{:.0}%", self.camera.zoom * 100.0);
+                            if ui
+                                .add(egui::Button::new(RichText::new(zoom).monospace()).frame(false))
+                                .on_hover_text("Reset to 100%")
+                                .clicked()
+                            {
+                                self.camera.zoom = 1.0;
+                                self.navigated = true;
+                            }
+                            if widgets::action_button(ui, icon::PLUS, "Zoom in", button).clicked() {
+                                self.zoom_by(1.25, center, viewport);
+                                self.navigated = true;
+                            }
+                            if widgets::action_button(ui, icon::CORNERS_OUT, "Fit to view (0)", button).clicked() {
+                                ctx.shared.fit_request = true;
+                            }
+                            if self.camera.rotation.abs() > 0.001
+                                && widgets::action_button(ui, icon::ARROW_COUNTER_CLOCKWISE, "Reset rotation", button)
+                                    .clicked()
+                            {
+                                self.camera.rotation = 0.0;
+                            }
+                        });
+                    });
+            });
+    }
+
+    fn zoom_by(&mut self, factor: f32, pivot: Vec2, viewport: Vec2) {
+        self.camera.apply(
+            framebolt_canvas::CameraCommand {
+                zoom_factor: factor,
+                pivot,
+                ..Default::default()
+            },
+            viewport,
+        );
+    }
 }

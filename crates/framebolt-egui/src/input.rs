@@ -1,163 +1,229 @@
-use framebolt_canvas::CameraCommand;
+//! Canvas input: camera navigation, and turning pointer/touch input into tool
+//! gestures.
+//!
+//! Desktop: left button uses the tool; middle button, or Space + left, pans;
+//! right button rotates; the wheel zooms (Ctrl + wheel also zooms, for
+//! trackpads that scroll).
+//! Mobile: one finger uses the tool; two fingers pan, pinch-zoom and rotate.
+
+use framebolt_canvas::{Camera2D, CameraCommand};
+use framebolt_document::{Editor, glam::Vec2};
 
 use crate::{
-    panels::{Platform, canvas::CanvasInteractionState},
-    renderer::SharedRenderer,
+    panels::Platform,
+    paint::View,
+    tools::{Mods, PointerEvent, ToolState},
 };
 
+#[derive(Default)]
+pub struct CanvasInteractionState {
+    pub rotation_pivot: Option<Vec2>,
+    pub last_touch_center: Option<egui::Pos2>,
+    /// A tool gesture is in progress with the primary button / one finger.
+    tool_down: bool,
+    /// A pan with Space + left is in progress.
+    space_pan: bool,
+}
+
 pub fn handle_canvas_input(
-    ui: &mut egui::Ui,
-    renderer: SharedRenderer,
+    ui: &egui::Ui,
+    camera: &mut Camera2D,
     interaction: &mut CanvasInteractionState,
+    tools: &mut ToolState,
+    editor: &mut Editor,
     platform: Platform,
     rect: egui::Rect,
     response: &egui::Response,
 ) {
-    let active = response.hovered() || response.dragged() || response.contains_pointer();
+    let viewport = Vec2::new(rect.width(), rect.height());
 
-    if !active {
+    // Hover position, for brush cursors.
+    tools.hover = response
+        .hover_pos()
+        .map(|p| View { camera, rect }.to_world(p));
+
+    let multi_touch = ui.input(|i| i.multi_touch());
+
+    match platform {
+        Platform::Desktop => desktop_navigation(ui, camera, interaction, rect, response),
+        Platform::Mobile => {
+            if let Some(touch) = multi_touch {
+                touch_navigation(camera, interaction, rect, touch);
+            } else {
+                interaction.last_touch_center = None;
+            }
+        }
+    }
+
+    // Two fingers on the screen means navigation, never drawing.
+    if multi_touch.is_some() {
+        if interaction.tool_down {
+            tools.handle(editor, PointerEvent::Cancel, Mods::default(), camera.zoom);
+            interaction.tool_down = false;
+        }
         return;
     }
 
-    match platform {
-        Platform::Desktop => {
-            handle_desktop_canvas_input(ui, renderer, interaction, rect, response);
-        }
+    let space = ui.input(|i| i.key_down(egui::Key::Space));
+    let mods = Mods {
+        shift: ui.input(|i| i.modifiers.shift),
+    };
+    let view = View { camera, rect };
+    let pointer_world = response.interact_pointer_pos().map(|p| view.to_world(p));
+    let scale = camera.zoom;
 
-        Platform::Mobile => {
-            handle_mobile_canvas_input(ui, renderer, interaction, rect, response);
+    if response.drag_started_by(egui::PointerButton::Primary) && space {
+        interaction.space_pan = true;
+    }
+    if interaction.space_pan {
+        if response.dragged_by(egui::PointerButton::Primary) {
+            let delta = ui.input(|i| i.pointer.delta());
+            pan(camera, delta, viewport);
         }
+        if !ui.input(|i| i.pointer.primary_down()) {
+            interaction.space_pan = false;
+        }
+        return;
+    }
+
+    let primary_pressed = ui.input(|i| i.pointer.primary_pressed());
+    let primary_down = ui.input(|i| i.pointer.primary_down());
+
+    if !interaction.tool_down {
+        let pressed_here = primary_pressed && response.contains_pointer() && !space;
+        if pressed_here
+            && let Some(p) = ui
+                .input(|i| i.pointer.press_origin())
+                .map(|p| view.to_world(p))
+                .or(pointer_world)
+        {
+            tools.handle(editor, PointerEvent::Press(p), mods, scale);
+            interaction.tool_down = true;
+            // Taps can arrive as press + release in a single frame on touch
+            // screens.
+            if !primary_down {
+                tools.handle(editor, PointerEvent::Release(p), mods, scale);
+                interaction.tool_down = false;
+            }
+        }
+        return;
+    }
+
+    let latest = ui
+        .input(|i| i.pointer.latest_pos())
+        .map(|p| view.to_world(p))
+        .or(pointer_world);
+    if primary_down {
+        if let Some(p) = latest {
+            tools.handle(editor, PointerEvent::Drag(p), mods, scale);
+        }
+    } else {
+        if let Some(p) = latest {
+            tools.handle(editor, PointerEvent::Release(p), mods, scale);
+        } else {
+            tools.handle(editor, PointerEvent::Cancel, mods, scale);
+        }
+        interaction.tool_down = false;
     }
 }
 
-fn handle_desktop_canvas_input(
-    ui: &mut egui::Ui,
-    renderer: SharedRenderer,
+fn pan(camera: &mut Camera2D, delta: egui::Vec2, viewport: Vec2) {
+    camera.apply(
+        CameraCommand {
+            pan: Vec2::new(delta.x, -delta.y),
+            ..Default::default()
+        },
+        viewport,
+    );
+}
+
+fn desktop_navigation(
+    ui: &egui::Ui,
+    camera: &mut Camera2D,
     interaction: &mut CanvasInteractionState,
     rect: egui::Rect,
     response: &egui::Response,
 ) {
-    let viewport = rect.size();
+    let viewport = Vec2::new(rect.width(), rect.height());
 
-    let mut cmd = CameraCommand::default();
-
-    // Mouse wheel / trackpad zoom
-    const SCROLL_SCALE_FACTOR: f32 = 0.01;
-    const OFFSET_SO_1_AT_REST: f32 = 1.0;
-    let zoom_delta =
-        ui.input(|i| i.smooth_scroll_delta.y * SCROLL_SCALE_FACTOR + OFFSET_SO_1_AT_REST);
-
-    if (zoom_delta - 1.0).abs() > 0.001 {
-        cmd.zoom_factor = 1.0 + (zoom_delta - 1.0) * 0.75;
-
-        if let Some(pos) = response.hover_pos() {
+    if response.hovered() {
+        let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+        let factor = if (zoom - 1.0).abs() > 0.0001 {
+            zoom
+        } else {
+            (scroll.y * 0.0025).exp()
+        };
+        if (factor - 1.0).abs() > 0.0001
+            && let Some(pos) = response.hover_pos()
+        {
             let local = pos - rect.min;
-
-            cmd.pivot = glam::vec2(local.x, local.y);
+            camera.apply(
+                CameraCommand {
+                    zoom_factor: factor,
+                    pivot: Vec2::new(local.x, local.y),
+                    ..Default::default()
+                },
+                viewport,
+            );
         }
     }
 
-    // Mouse interactions
+    if response.dragged_by(egui::PointerButton::Middle) {
+        pan(camera, ui.input(|i| i.pointer.delta()), viewport);
+    }
+
     if let Some(pos) = response.interact_pointer_pos() {
         let local = pos - rect.min;
+        let local = Vec2::new(local.x, local.y);
 
-        let local_pivot = glam::vec2(local.x, local.y);
-
-        // Pan
-        if response.dragged_by(egui::PointerButton::Primary) {
-            let delta = ui.input(|i| i.pointer.delta());
-
-            cmd.pan = glam::vec2(delta.x, -delta.y);
-
-            cmd.pivot = local_pivot;
-        }
-
-        // Rotation begin
         if interaction.rotation_pivot.is_none()
             && response.drag_started_by(egui::PointerButton::Secondary)
         {
-            interaction.rotation_pivot = Some(local_pivot);
+            interaction.rotation_pivot = Some(local);
         }
 
-        // Rotate
-        if response.dragged_by(egui::PointerButton::Secondary) {
+        if response.dragged_by(egui::PointerButton::Secondary)
+            && let Some(pivot) = interaction.rotation_pivot
+        {
             let delta = ui.input(|i| i.pointer.delta());
-
-            cmd.rotate_delta = delta.x * -0.005;
-
-            if let Some(pivot) = interaction.rotation_pivot {
-                cmd.pivot = pivot;
-            }
-        }
-
-        // Rotation end
-        if response.drag_stopped_by(egui::PointerButton::Secondary) {
-            interaction.rotation_pivot = None;
+            camera.apply(
+                CameraCommand {
+                    rotate_delta: delta.x * -0.005,
+                    pivot,
+                    ..Default::default()
+                },
+                viewport,
+            );
         }
     }
 
-    apply_camera_command_if_needed(renderer, cmd, viewport);
+    if response.drag_stopped_by(egui::PointerButton::Secondary) {
+        interaction.rotation_pivot = None;
+    }
 }
 
-fn handle_mobile_canvas_input(
-    ui: &mut egui::Ui,
-    renderer: SharedRenderer,
+fn touch_navigation(
+    camera: &mut Camera2D,
     interaction: &mut CanvasInteractionState,
     rect: egui::Rect,
-    _response: &egui::Response,
+    touch: egui::MultiTouchInfo,
 ) {
-    let viewport = rect.size();
+    let viewport = Vec2::new(rect.width(), rect.height());
+    let center = touch.center_pos;
+    let local = center - rect.min;
 
-    if let Some(multi_touch) = ui.input(|i| i.multi_touch()) {
-        let mut cmd = CameraCommand::default();
+    let mut cmd = CameraCommand {
+        pivot: Vec2::new(local.x, local.y),
+        zoom_factor: touch.zoom_delta,
+        rotate_delta: touch.rotation_delta,
+        ..Default::default()
+    };
 
-        let center = multi_touch.center_pos;
-
-        let local_center = center - rect.min;
-
-        cmd.pivot = glam::vec2(local_center.x, local_center.y);
-
-        // =====================================
-        // PAN FROM ACTUAL CENTER MOVEMENT
-        // =====================================
-
-        if let Some(last_center) = interaction.last_touch_center {
-            let delta = center - last_center;
-
-            cmd.pan = glam::vec2(delta.x, -delta.y) * 2.0; // todo figure out why this is needed for panning to feel close to actually pinned
-        }
-
-        interaction.last_touch_center = Some(center);
-
-        // =====================================
-        // ZOOM
-        // =====================================
-
-        cmd.zoom_factor = multi_touch.zoom_delta;
-
-        // =====================================
-        // ROTATE
-        // =====================================
-
-        cmd.rotate_delta = multi_touch.rotation_delta;
-
-        apply_camera_command_if_needed(renderer, cmd, viewport);
-    } else {
-        interaction.last_touch_center = None;
+    if let Some(last) = interaction.last_touch_center {
+        let delta = center - last;
+        cmd.pan = Vec2::new(delta.x, -delta.y);
     }
-}
+    interaction.last_touch_center = Some(center);
 
-fn apply_camera_command_if_needed(
-    renderer: SharedRenderer,
-    cmd: CameraCommand,
-    viewport: egui::Vec2,
-) {
-    if cmd.pan != glam::Vec2::ZERO
-        || (cmd.zoom_factor - 1.0).abs() > 0.001
-        || cmd.rotate_delta.abs() > 0.0001
-    {
-        renderer
-            .lock()
-            .apply_camera_command(cmd, viewport.x, viewport.y);
-    }
+    camera.apply(cmd, viewport);
 }

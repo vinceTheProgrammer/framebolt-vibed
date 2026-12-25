@@ -5,6 +5,8 @@ version.workspace = true
 
 [dependencies]
 framebolt-core.workspace = true
+framebolt-document.workspace = true
+framebolt-media.workspace = true
 framebolt-canvas = { path = "../../crates/framebolt-canvas" }
 type-map = "0.5.1"
 wgpu.workspace = true

@@ -1,7 +1,13 @@
 pub mod app;
 pub mod callback;
+pub mod desktop;
+pub mod dialogs;
 pub mod input;
+pub mod mobile;
+pub mod paint;
 pub mod panels;
 pub mod renderer;
-pub mod mobile;
-pub mod desktop;
+pub mod shortcuts;
+pub mod theme;
+pub mod tools;
+pub mod widgets;
