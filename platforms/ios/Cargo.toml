@@ -3,7 +3,7 @@ name = "framebolt-ios"
 edition.workspace = true
 version.workspace = true
 
-# staticlib: for embedding in a Swift/Xcode host app via `start_rust_app`.
+# staticlib: linked into the Swift host app in res/ios, which calls `start_rust_app`.
 # rlib: so the `framebolt-ios` binary below can call `framebolt_ios::run`.
 [lib]
 path = "src/lib.rs"

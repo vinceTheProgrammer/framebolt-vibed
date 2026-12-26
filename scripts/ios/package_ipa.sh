@@ -7,9 +7,12 @@
 # Build the binary first:
 #   cargo build --release -p framebolt-ios --target aarch64-apple-ios
 #
-# On macOS, the launch storyboard and the app icon asset catalog are compiled
-# with ibtool/actool. Elsewhere those steps are skipped with a warning; the
-# bundle still runs, but with no icon and a letterboxed launch.
+# On macOS, the app icon asset catalog is compiled with actool. Elsewhere that
+# step is skipped with a warning; the bundle still runs, but with no icon.
+# The launch screen is the UILaunchScreen key in Info.plist (no storyboard).
+#
+# For installing on your own iPhone from Linux, scripts/ios/run.sh (xtool) is
+# quicker; this script is what CI packages.
 #
 # The .ipa is unsigned: re-sign it with your own identity, or install it with
 # a sideloading tool (AltStore, Sideloadly, xtool, ...).
@@ -55,19 +58,12 @@ mkdir -p "$APP" "$OUT_DIR"
 # ---- Executable --------------------------------------------------------------
 cp "$BIN" "$APP/framebolt"
 chmod 755 "$APP/framebolt"
+cp "$RES/PrivacyInfo.xcprivacy" "$APP/"
 
-# ---- Launch storyboard & asset catalog (macOS only) --------------------------
+# ---- Asset catalog (macOS only) -----------------------------------------------
 PARTIAL_PLIST="${WORK}/assets-partial.plist"
 
 if command -v xcrun >/dev/null 2>&1; then
-    echo "Compiling LaunchScreen.storyboard..."
-    xcrun ibtool \
-        --errors --warnings \
-        --minimum-deployment-target "$MIN_IOS" \
-        --target-device iphone --target-device ipad \
-        --compile "$APP/LaunchScreen.storyboardc" \
-        "$RES/LaunchScreen.storyboard"
-
     echo "Compiling Assets.xcassets..."
     xcrun actool \
         --compile "$APP" \
@@ -78,7 +74,7 @@ if command -v xcrun >/dev/null 2>&1; then
         --output-partial-info-plist "$PARTIAL_PLIST" \
         "$RES/Assets.xcassets" >/dev/null
 else
-    echo "[warn] xcrun not found: skipping storyboard and asset catalog compilation"
+    echo "[warn] xcrun not found: skipping asset catalog compilation"
 fi
 
 # ---- Info.plist --------------------------------------------------------------

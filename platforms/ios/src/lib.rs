@@ -29,7 +29,7 @@ pub fn run() -> Result<(), eframe::Error> {
 }
 
 /// C entry point for hosting Framebolt from a Swift/Objective-C app
-/// (e.g. the xtool project in `res/ios2`), linked as a static library.
+/// (the host app in `res/ios`), linked as a static library.
 #[unsafe(no_mangle)]
 pub extern "C" fn start_rust_app() {
     if let Err(err) = run() {

@@ -1,0 +1,6 @@
+# SwiftPM / xtool build output
+/.build
+/.swiftpm
+/xtool
+# Rust static library copied in by scripts/ios/run.sh
+/rust-lib

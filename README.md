@@ -147,18 +147,27 @@ build_targets = [
 ## iOS
 Experimental. GStreamer is not linked on iOS yet (`framebolt-core` leaves it out there), so media features are unavailable.
 
-### Prerequisites
-1. macOS with Xcode (for the iOS SDK, `ibtool` and `actool`)
-2. `rustup target add aarch64-apple-ios`
+The app is the Rust static library from `platforms/ios` (exporting `start_rust_app()`) inside a small Swift host app in `res/ios`: `Package.swift`, `Sources/`, `Info.plist`, the icon and the privacy manifest.
 
-### Build an unsigned .ipa
+### Run on your iPhone (Linux or macOS)
+Uses [xtool](https://github.com/xtool-org/xtool) to build, sign with your Apple ID and install over USB; no Mac needed.
+
+1. Install xtool and run `xtool setup` (Apple ID sign-in, and the iOS SDK from Xcode.xip)
+2. `rustup target add aarch64-apple-ios`
+3. Plug in the iPhone, trust the computer, and turn on Developer Mode (Settings → Privacy & Security)
+
+```
+./scripts/ios/run.sh --release
+```
+Leave out `--release` for a quicker but much slower-running debug build. `./scripts/ios/run.sh build` builds `res/ios/xtool/framebolt.app` without installing. Read the phone's log with `idevicesyslog` and crash reports with `idevicecrashreport` (libimobiledevice).
+
+### Build an unsigned .ipa (CI)
+Needs macOS with Xcode (for `actool`).
 ```
 cargo build --release -p framebolt-ios --target aarch64-apple-ios
 ./scripts/ios/package_ipa.sh aarch64-apple-ios
 ```
-The .ipa lands in `dist/ios/`. It is unsigned: re-sign it or install it with a sideloading tool (AltStore, Sideloadly, xtool, ...).
-
-`platforms/ios` also builds a static library exporting `start_rust_app()`, for hosting Framebolt from a Swift app (see `res/ios2`).
+The .ipa lands in `dist/ios/`. It is unsigned: re-sign it or install it with a sideloading tool (`xtool install`, AltStore, Sideloadly, ...).
 
 
 

@@ -1,4 +1,5 @@
-// The iOS app executable. scripts/ios/package_ipa.sh wraps it in framebolt.app.
+// The standalone iOS executable that CI packages with scripts/ios/package_ipa.sh.
+// The xtool host app in res/ios uses the static library instead.
 
 #[cfg(target_os = "ios")]
 fn main() -> Result<(), eframe::Error> {

@@ -1,0 +1,9 @@
+# xtool project for building and installing Framebolt on an iPhone from Linux.
+# Run it through scripts/ios/run.sh, which builds the Rust library first.
+version: 1
+bundleID: com.vinceTheProgrammer.framebolt
+product: framebolt
+infoPath: Info.plist
+iconPath: Assets.xcassets/AppIcon.appiconset/icon-1024.png
+resources:
+  - PrivacyInfo.xcprivacy
