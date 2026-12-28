@@ -7,7 +7,7 @@ use crate::{
     app::SharedApp,
     dialogs::{self, Dialog},
     panels::{PanelContext, PanelId, PanelLocation, PanelRegistry, Platform},
-    shortcuts, theme,
+    shortcuts, skin, theme,
 };
 
 #[derive(Clone)]
@@ -65,21 +65,86 @@ pub fn show(
     style.tab_bar.fill_tab_bar = false;
     style.tab.tab_body.inner_margin = egui::Margin::same(6);
     style.tab.active.text_color = theme::ACCENT;
-    DockArea::new(dock_state)
-        .style(style)
-        .show_close_buttons(false)
-        .show_leaf_close_all_buttons(false)
-        .show_leaf_collapse_buttons(false)
+    if let Some(s) = skin::current() {
+        skin_dock(&mut style, s);
+        // Drawn before the dock area, from where it put the panels last frame.
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+            s.backdrop(ui.painter(), ui.max_rect());
+            for node in dock_state.main_surface().iter() {
+                if let egui_dock::Node::Leaf(leaf) = node
+                    && let Some(tab) = leaf.tabs.get(leaf.active.0)
+                {
+                    s.panel(ui.painter(), leaf.rect, tab.panel);
+                }
+            }
+            let active = dock_state
+                .iter_leaves()
+                .filter_map(|(_, leaf)| leaf.tabs.get(leaf.active.0).map(|t| t.panel))
+                .collect();
+            dock_area(dock_state, style).show_inside(ui, &mut TabViewer { shared, queue, panels, active });
+        });
+        dialogs::show(ctx, shared);
+        return;
+    }
+    dock_area(dock_state, style)
         .show(
             ctx,
             &mut TabViewer {
                 shared,
                 queue,
                 panels,
+                active: Vec::new(),
             },
         );
 
     dialogs::show(ctx, shared);
+}
+
+fn dock_area(dock_state: &mut DockState<DockTab>, style: egui_dock::Style) -> DockArea<'_, DockTab> {
+    DockArea::new(dock_state)
+        .style(style)
+        .show_close_buttons(false)
+        .show_leaf_close_all_buttons(false)
+        .show_leaf_collapse_buttons(false)
+}
+
+/// Hide everything the dock area paints itself and use the skin's spacing.
+fn skin_dock(style: &mut egui_dock::Style, s: &dyn skin::Skin) {
+    let m = s.metrics();
+    let clear = egui::Color32::TRANSPARENT;
+    style.dock_area_padding = Some(egui::Margin::symmetric((m.gap * 0.5) as i8 + 2, 0));
+    style.main_surface_border_stroke = egui::Stroke::NONE;
+    style.separator.width = m.gap;
+    style.separator.color_idle = clear;
+    style.separator.color_hovered = s.palette().accent.gamma_multiply(0.5);
+    style.separator.color_dragged = s.palette().accent;
+    style.tab_bar.height = m.tab_h;
+    style.tab_bar.bg_fill = clear;
+    style.tab_bar.hline_color = clear;
+    style.tab.minimum_width = Some(m.tab_w);
+    style.tab.hline_below_active_tab_name = false;
+    for t in [
+        &mut style.tab.active,
+        &mut style.tab.inactive,
+        &mut style.tab.focused,
+        &mut style.tab.hovered,
+        &mut style.tab.inactive_with_kb_focus,
+        &mut style.tab.active_with_kb_focus,
+        &mut style.tab.focused_with_kb_focus,
+    ] {
+        t.bg_fill = clear;
+        t.outline_color = clear;
+        t.text_color = clear;
+    }
+    style.tab.tab_body.bg_fill = clear;
+    style.tab.tab_body.stroke = egui::Stroke::NONE;
+    style.tab.tab_body.inner_margin = egui::Margin { left: m.margin, right: m.margin, top: m.margin - 5, bottom: m.margin - 5 };
+    style.overlay.selection_color = s.palette().accent.gamma_multiply(0.35);
+}
+
+/// A bar frame whose background the skin paints.
+fn bar_frame(margin: i8) -> egui::Frame {
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(margin, 3))
 }
 
 fn update_title(ctx: &egui::Context, shared: &SharedApp) {
@@ -103,9 +168,15 @@ fn update_title(ctx: &egui::Context, shared: &SharedApp) {
 }
 
 fn show_status_bar(ctx: &egui::Context, shared: &SharedApp) {
-    egui::TopBottomPanel::bottom("status_bar")
-        .exact_height(22.0)
+    let mut panel = egui::TopBottomPanel::bottom("status_bar").exact_height(22.0);
+    if let Some(s) = skin::current() {
+        panel = panel.exact_height(s.metrics().bar_h).frame(bar_frame(14)).show_separator_line(false);
+    }
+    panel
         .show(ctx, |ui| {
+            if let Some(s) = skin::current() {
+                s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(14.0, 3.0)), false);
+            }
             ui.horizontal_centered(|ui| {
                 let editor = &shared.editor;
                 ui.label(egui::RichText::new(&editor.status).small());
@@ -130,11 +201,18 @@ fn show_status_bar(ctx: &egui::Context, shared: &SharedApp) {
 
 fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut DockState<DockTab>) {
     let fmt = |s: &egui::KeyboardShortcut| ctx.format_shortcut(s);
-    egui::TopBottomPanel::top("menu_panel").show(ctx, |ui| {
+    let mut panel = egui::TopBottomPanel::top("menu_panel");
+    if let Some(s) = skin::current() {
+        panel = panel.exact_height(s.metrics().bar_h + 10.0).frame(bar_frame(12)).show_separator_line(false);
+    }
+    panel.show(ctx, |ui| {
+        if let Some(s) = skin::current() {
+            s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(12.0, 3.0)), true);
+        }
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.label(egui::RichText::new(icon::LIGHTNING).color(theme::ACCENT).size(16.0));
+            ui.label(egui::RichText::new(icon::LIGHTNING).color(skin::accent()).size(16.0));
 
-            ui.menu_button("File", |ui| {
+            skin::menu_button(ui, "File", |ui| {
                 let width = [
                     menu_item_width(ui, "Save Project As...", &fmt(&shortcuts::SAVE_AS)),
                     menu_item_width(ui, "Export Animation...", &fmt(&shortcuts::EXPORT)),
@@ -171,7 +249,7 @@ fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut D
                 }
             });
 
-            ui.menu_button("Edit", |ui| {
+            skin::menu_button(ui, "Edit", |ui| {
                 let editor = &mut shared.editor;
                 ui.set_min_width(menu_item_width(ui, "Select All Shapes", &fmt(&shortcuts::SELECT_ALL)));
                 if ui
@@ -209,7 +287,7 @@ fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut D
                 }
             });
 
-            ui.menu_button("Animation", |ui| {
+            skin::menu_button(ui, "Animation", |ui| {
                 let editor = &mut shared.editor;
                 ui.set_min_width(menu_item_width(ui, "Duplicate Keyframe", "Shift+F6"));
                 let play = if editor.playing { "Pause" } else { "Play" };
@@ -252,7 +330,7 @@ fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut D
                 }
             });
 
-            ui.menu_button("View", |ui| {
+            skin::menu_button(ui, "View", |ui| {
                 ui.set_min_width(menu_item_width(ui, "Reset Panel Layout", ""));
                 if menu_item_with_shortcut(ui, "Fit Canvas", "0").clicked() {
                     shared.fit_request = true;
@@ -262,9 +340,18 @@ fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut D
                     *dock_state = create_dock_state();
                     ui.close();
                 }
+                ui.separator();
+                ui.menu_button("Style", |ui| {
+                    for (i, name) in skin::NAMES.into_iter().enumerate() {
+                        if ui.radio(skin::index() == i, name).clicked() {
+                            skin::switch(ui.ctx(), i);
+                            ui.close();
+                        }
+                    }
+                });
             });
 
-            ui.menu_button("Help", |ui| {
+            skin::menu_button(ui, "Help", |ui| {
                 ui.label(egui::RichText::new("Canvas").strong());
                 ui.label("Left drag: use tool · Middle drag or Space+drag: pan");
                 ui.label("Wheel: zoom · Right drag: rotate view · [ ]: brush size");
@@ -355,6 +442,8 @@ struct TabViewer<'a> {
     shared: &'a mut SharedApp,
     queue: Option<&'a Queue>,
     panels: &'a mut PanelRegistry,
+    /// Panels in front of their tab group (only filled in for skins).
+    active: Vec<PanelId>,
 }
 
 impl<'a> egui_dock::TabViewer for TabViewer<'a> {
@@ -373,7 +462,32 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
         }
     }
 
+    fn tab_style_override(&self, tab: &DockTab, style: &egui_dock::TabStyle) -> Option<egui_dock::TabStyle> {
+        // The canvas gets all the room it can.
+        (skin::current().is_some() && tab.panel == PanelId::Canvas).then(|| {
+            let mut style = style.clone();
+            style.tab_body.inner_margin = egui::Margin { left: 6, right: 6, top: 4, bottom: 7 };
+            style
+        })
+    }
+
+    fn on_tab_button(&mut self, tab: &mut DockTab, response: &egui::Response) {
+        // The dock area has laid out an invisible title; draw the skin's tab.
+        if let Some(s) = skin::current() {
+            let Some(panel) = self.panels.panel_mut(tab.panel) else { return };
+            let title = panel.title();
+            let active = self.active.contains(&tab.panel);
+            let clip = response.rect.expand2(egui::vec2(24.0, 4.0));
+            let p = response.ctx.layer_painter(response.layer_id).with_clip_rect(clip);
+            s.tab(&p, response.rect, title, active, response.hovered());
+        }
+    }
+
     fn title(&mut self, tab: &mut DockTab) -> egui::WidgetText {
+        if skin::current().is_some() {
+            let title = self.panels.panel_mut(tab.panel).map_or("Unknown", |p| p.title());
+            return egui::RichText::new(title).color(egui::Color32::TRANSPARENT).into();
+        }
         match self.panels.panel_mut(tab.panel) {
             Some(panel) => panel.title().into(),
             None => "Unknown".into(),

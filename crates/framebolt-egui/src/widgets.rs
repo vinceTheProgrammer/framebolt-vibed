@@ -3,10 +3,15 @@
 use egui::{Color32, Response, RichText, Sense, Stroke, Ui, Vec2};
 use framebolt_document::Rgba;
 
-use crate::{paint, theme};
+use crate::{paint, skin, theme};
 
 /// A square icon button that can show a selected state.
 pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str, selected: bool, size: f32) -> Response {
+    if let Some(s) = skin::current() {
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+        paint_icon(ui, s, rect, &response, icon, tooltip, selected);
+        return response.on_hover_text(tooltip);
+    }
     let text = RichText::new(icon).size(size * 0.55);
     let text = if selected { text.color(theme::ACCENT) } else { text };
     ui.add(
@@ -15,6 +20,42 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str, selected: bool, size:
             .min_size(Vec2::splat(size)),
     )
     .on_hover_text(tooltip)
+}
+
+/// An icon button at a fixed place, for layouts egui has no container for.
+pub fn icon_button_at(ui: &mut Ui, rect: egui::Rect, icon: &str, tooltip: &str, selected: bool) -> Response {
+    let response = ui.interact(rect, ui.id().with(("icon_at", icon)), Sense::click());
+    if let Some(s) = skin::current() {
+        paint_icon(ui, s, rect, &response, icon, tooltip, selected);
+    }
+    response.on_hover_text(tooltip)
+}
+
+fn paint_icon(
+    ui: &Ui,
+    s: &dyn skin::Skin,
+    rect: egui::Rect,
+    response: &Response,
+    icon: &str,
+    tooltip: &str,
+    selected: bool,
+) {
+    let enabled = ui.is_enabled();
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, tooltip));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let state = skin::State { on: selected, ..skin::state(response) };
+    let role = if rect.width() >= 36.0 { skin::Role::Tool } else { skin::Role::Icon };
+    let p = ui.painter();
+    p.add(s.plate(p, rect, state, role, skin::draw::seed_of(icon)));
+    p.text(
+        rect.center() + s.icon_offset(state),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        egui::FontId::proportional(rect.width() * 0.52),
+        s.icon_color(state),
+    );
 }
 
 /// An icon button without selection state.
@@ -37,6 +78,25 @@ pub fn action_button_enabled(
 /// Draws a colour swatch with a checkerboard for transparency.
 pub fn swatch(ui: &mut Ui, color: Rgba, size: Vec2, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    paint_swatch(ui, rect, &response, color, selected);
+    response
+}
+
+fn paint_swatch(ui: &Ui, rect: egui::Rect, response: &Response, color: Rgba, selected: bool) {
+    if let Some(s) = skin::current() {
+        let p = ui.painter();
+        let points = s.swatch(rect, u32::from_le_bytes(color.0) as u64);
+        if color.a() < 255 {
+            // Half light, half dark, split along the diagonal.
+            p.add(skin::draw::fill(points.clone(), Color32::from_gray(205)));
+            let clip = egui::Rect::from_min_max(rect.center_top(), rect.right_bottom());
+            p.with_clip_rect(clip.intersect(p.clip_rect()))
+                .add(skin::draw::fill(points.clone(), Color32::from_gray(120)));
+        }
+        p.add(skin::draw::fill(points.clone(), paint::color(color)));
+        s.swatch_frame(p, &points, selected, response.hovered());
+        return;
+    }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if color.a() < 255 {
@@ -61,7 +121,6 @@ pub fn swatch(ui: &mut Ui, color: Rgba, size: Vec2, selected: bool) -> Response 
         };
         painter.rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
     }
-    response
 }
 
 /// A swatch that opens a colour picker when clicked.
@@ -104,6 +163,9 @@ pub const PALETTE: [Rgba; 18] = [
 
 /// A grid of preset colours. Returns true when one was picked.
 pub fn palette(ui: &mut Ui, color: &mut Rgba, size: f32) -> bool {
+    if skin::current().is_some_and(|s| s.honeycomb()) {
+        return honeycomb_palette(ui, color, size + 5.0);
+    }
     let mut picked = false;
     let columns = ((ui.available_width() + 4.0) / (size + 4.0)).floor().max(1.0) as usize;
     egui::Grid::new(ui.next_auto_id())
@@ -126,4 +188,39 @@ pub fn palette(ui: &mut Ui, color: &mut Rgba, size: f32) -> bool {
             }
         });
     picked
+}
+
+/// The preset colours as touching hexagons.
+fn honeycomb_palette(ui: &mut Ui, color: &mut Rgba, size: f32) -> bool {
+    let cells = honeycomb(ui, PALETTE.len(), size, 1.5, 9);
+    let mut picked = false;
+    for (i, (c, rect)) in PALETTE.iter().zip(cells).enumerate() {
+        let tooltip = if c.a() == 0 { "Transparent" } else { "Preset colour" };
+        let response = ui.interact(rect, ui.id().with(("palette", i)), Sense::click());
+        paint_swatch(ui, rect, &response, *c, *c == *color);
+        if response.on_hover_text(tooltip).clicked() {
+            *color = *c;
+            picked = true;
+        }
+    }
+    picked
+}
+
+/// Reserve space for `count` flat-topped hexagons in staggered columns and
+/// return the square around each. Reading order is left to right, then down.
+pub fn honeycomb(ui: &mut Ui, count: usize, size: f32, gap: f32, max_columns: usize) -> Vec<egui::Rect> {
+    let (dx, dy) = (size * 0.75 + gap * 0.866, size * 0.866 + gap);
+    let columns = (((ui.available_width() - size) / dx).floor().max(0.0) as usize + 1).min(max_columns);
+    let rows = count.div_ceil(columns);
+    let stagger = if columns > 1 { dy * 0.5 } else { 0.0 };
+    let total = egui::vec2(size + dx * (columns - 1) as f32, dy * rows as f32 + stagger);
+    let (area, _) = ui.allocate_exact_size(total, Sense::hover());
+    (0..count)
+        .map(|i| {
+            let (col, row) = (i % columns, i / columns);
+            let y = row as f32 * dy + if col % 2 == 1 { stagger } else { 0.0 };
+            let center = area.min + egui::vec2(size * 0.5 + col as f32 * dx, dy * 0.5 + y);
+            egui::Rect::from_center_size(center, Vec2::splat(size))
+        })
+        .collect()
 }

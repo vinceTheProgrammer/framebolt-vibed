@@ -1,0 +1,189 @@
+//! Renders the real editor UI with a demo animation to PNGs, one per skin.
+//!
+//! `cargo run -p framebolt-egui --example skin_gallery -- OUT_DIR [SKIN] [WIDTH HEIGHT]`
+
+use egui_dock::DockState;
+use egui_kittest::Harness;
+use framebolt_document::{Document, Drawing, Editor, Rgba, Shape, StrokeStyle, Tool, glam::Vec2};
+use framebolt_egui::{
+    app::SharedApp,
+    desktop::{self, DockTab},
+    dialogs::Dialog,
+    panels::{
+        PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
+    },
+    skin,
+};
+
+struct App {
+    shared: SharedApp,
+    panels: PanelRegistry,
+    dock: DockState<DockTab>,
+}
+
+const INK: Rgba = Rgba([34, 30, 40, 255]);
+const ORANGE: Rgba = Rgba([240, 138, 44, 255]);
+const BLUE: Rgba = Rgba([71, 174, 251, 255]);
+
+fn stroke(color: Rgba, width: f32) -> StrokeStyle {
+    StrokeStyle { color, width }
+}
+
+fn drawing(shapes: Vec<Shape>) -> Drawing {
+    Drawing { shapes }
+}
+
+/// A little bolt character hopping across the page.
+fn hopper(x: f32, y: f32, squash: f32, lean: f32) -> Drawing {
+    let at = |px: f32, py: f32| Vec2::new(x + (px / squash) + py * lean, y + py * squash);
+    let body = [(90.0, 300.0), (30.0, 70.0), (150.0, 88.0), (-130.0, -300.0), (-40.0, -30.0), (-150.0, -48.0)];
+    let mut bolt = Shape::path(body.iter().map(|&(a, b)| at(a, b)).collect(), true, stroke(INK, 13.0));
+    bolt.fill = Some(ORANGE);
+    let mut shapes = vec![bolt];
+    for ex in [-34.0, 30.0] {
+        let c = at(ex, 62.0);
+        let r = Vec2::new(17.0, 25.0 * squash);
+        shapes.push(Shape::ellipse(c - r, c + r, Some(stroke(INK, 6.0)), Some(Rgba([255, 255, 255, 255]))));
+        let q = c + Vec2::new(6.0, -2.0);
+        shapes.push(Shape::ellipse(q - Vec2::splat(7.0), q + Vec2::splat(7.0), None, Some(INK)));
+    }
+    let smile = (0..12).map(|i| {
+        let t = i as f32 / 11.0 * 2.0 - 1.0;
+        at(t * 26.0, 14.0 + t * t * 14.0)
+    });
+    shapes.push(Shape::path(smile.collect(), false, stroke(INK, 7.0)));
+    drawing(shapes)
+}
+
+fn demo() -> Editor {
+    let mut doc = Document::new(1920, 1080, 24);
+    doc.frame_count = 48;
+    doc.background = Rgba([244, 238, 226, 255]);
+    doc.layers[0].name = "Ground".into();
+    for name in ["Sparks", "Bolt", "Timing notes"] {
+        doc.add_layer(name);
+    }
+
+    let ground: Vec<_> = (0..40)
+        .map(|i| Vec2::new(-880.0 + i as f32 * 45.0, -372.0 + (i as f32 * 0.9).sin() * 7.0))
+        .collect();
+    let hill: Vec<_> = (0..=40)
+        .map(|i| {
+            let t = i as f32 / 40.0 * std::f32::consts::PI;
+            Vec2::new(520.0 - 420.0 * t.cos(), -366.0 + 190.0 * t.sin())
+        })
+        .collect();
+    let mut hill = Shape::path(hill, true, stroke(INK, 9.0));
+    hill.fill = Some(Rgba([190, 218, 236, 255]));
+    doc.layers[0].keys.insert(0, drawing(vec![hill, Shape::path(ground, false, stroke(INK, 11.0))]));
+
+    let spark = |x: f32, y: f32, s: f32| {
+        (0..5)
+            .map(|i| {
+                let a = 0.35 + i as f32 * 0.6;
+                let d = Vec2::new(a.cos(), a.sin());
+                Shape::path(vec![Vec2::new(x, y) + d * 90.0 * s, Vec2::new(x, y) + d * 170.0 * s], false, stroke(BLUE, 13.0))
+            })
+            .collect::<Vec<_>>()
+    };
+    doc.layers[1].keys.insert(0, Drawing::default());
+    doc.layers[1].keys.insert(8, drawing(spark(-640.0, -372.0, 1.0)));
+    doc.layers[1].keys.insert(13, drawing(spark(-640.0, -372.0, 1.35)));
+    doc.layers[1].keys.insert(17, Drawing::default());
+    doc.layers[1].keys.insert(32, drawing(spark(420.0, -330.0, 1.0)));
+    doc.layers[1].keys.insert(38, Drawing::default());
+
+    for (frame, x, y, squash, lean) in [
+        (0, -720.0, -110.0, 0.82, 0.0),
+        (4, -600.0, 0.0, 1.12, 0.25),
+        (8, -400.0, 130.0, 1.08, 0.12),
+        (12, -120.0, 180.0, 1.0, 0.0),
+        (18, 150.0, 100.0, 1.06, -0.12),
+        (22, 380.0, 60.0, 0.9, 0.0),
+        (30, 520.0, 110.0, 1.0, 0.0),
+    ] {
+        doc.layers[2].keys.insert(frame, hopper(x, y, squash, lean));
+    }
+
+    let arc: Vec<_> = (0..30)
+        .map(|i| {
+            let t = i as f32 / 29.0;
+            Vec2::new(-740.0 + 1240.0 * t, 90.0 + 320.0 * (t * std::f32::consts::PI).sin())
+        })
+        .collect();
+    doc.layers[3].keys.insert(0, drawing(vec![Shape::path(arc, false, stroke(Rgba([226, 92, 70, 255]), 5.0))]));
+    doc.layers[3].keys.insert(24, Drawing::default());
+    doc.layers[3].opacity = 0.6;
+    doc.layers[3].locked = true;
+
+    let mut editor = Editor::new(doc);
+    editor.layer = 2;
+    editor.frame = 13;
+    editor.tool = Tool::Brush;
+    editor.brush_width = 13.0;
+    editor.stroke_color = ORANGE;
+    editor.fill_color = BLUE;
+    editor.status = "Saved hop.framebolt".into();
+    editor.checkpoint();
+    editor
+}
+
+/// The app's own renderer. The harness default swaps in a shader for stable
+/// snapshots that cannot repeat textures.
+fn renderer() -> egui_kittest::wgpu::WgpuTestRenderer {
+    let state = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup());
+    *state.renderer.write() =
+        egui_wgpu::Renderer::new(&state.device, state.target_format, egui_wgpu::RendererOptions::default());
+    egui_kittest::wgpu::WgpuTestRenderer::from_render_state(state)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let out = std::path::PathBuf::from(args.first().expect("output directory"));
+    let only = args.get(1).map(|s| s.to_lowercase()).filter(|s| s != "all");
+    let number = |i: usize, default: f32| args.get(i).and_then(|s| s.parse().ok()).unwrap_or(default);
+    let size = egui::vec2(number(2, 1440.0), number(3, 900.0));
+    std::fs::create_dir_all(&out).unwrap();
+
+    for (index, name) in skin::NAMES.into_iter().enumerate() {
+        if only.as_ref().is_some_and(|o| *o != name.to_lowercase()) {
+            continue;
+        }
+        let mut panels = PanelRegistry::new();
+        panels.register(Box::new(ToolsPanel));
+        panels.register(Box::new(TimelinePanel::default()));
+        panels.register(Box::new(CanvasPanel::default()));
+        panels.register(Box::new(PropertiesPanel));
+        let mut app = App {
+            shared: SharedApp { editor: demo(), ..SharedApp::new() },
+            panels,
+            dock: desktop::create_dock_state(),
+        };
+        // SKIN_GALLERY_DIALOG=1 shows the selection tools and a dialog.
+        let dialog = std::env::var_os("SKIN_GALLERY_DIALOG").is_some();
+        if dialog {
+            app.shared.editor.tool = Tool::Rectangle;
+            app.shared.editor.select_all();
+            app.shared.dialog = Some(Dialog::new_project(&app.shared.editor.doc));
+        }
+        let mut ready = false;
+        let mut harness = Harness::builder()
+            .with_size(size)
+            .with_pixels_per_point(2.0)
+            .with_max_steps(20)
+            .renderer(renderer())
+            .build(|ctx| {
+                if !ready {
+                    // Fonts installed now exist from the next frame.
+                    skin::select(ctx, index);
+                    ready = true;
+                    return;
+                }
+                desktop::show(ctx, None, &mut app.shared, &mut app.panels, &mut app.dock);
+            });
+        harness.run_steps(6);
+        let path = out.join(format!("{index}-{}{}.png", name.to_lowercase(), if dialog { "-dialog" } else { "" }));
+        harness.render().expect("render").save(&path).unwrap();
+        println!("{}", path.display());
+    }
+}

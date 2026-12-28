@@ -9,7 +9,7 @@ use egui::{Align, Layout, RichText};
 use framebolt_document::Document;
 use framebolt_media::{ExportFormat, ExportHandle, ExportSettings, ExportState, available_formats};
 
-use crate::{app::SharedApp, theme};
+use crate::{app::SharedApp, skin};
 
 pub enum Dialog {
     NewProject {
@@ -154,30 +154,30 @@ pub fn show(ctx: &egui::Context, shared: &mut SharedApp) {
                 ui.heading("New project");
                 ui.add_space(6.0);
                 if shared.editor.dirty {
-                    ui.colored_label(theme::ACCENT, "Unsaved changes in the current project will be lost.");
+                    ui.colored_label(skin::accent(), "Unsaved changes in the current project will be lost.");
                 }
                 egui::Grid::new("new_project").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     ui.label("Size");
                     ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(width).range(16..=7680).suffix(" px"));
+                        skin::drag_value(ui, egui::DragValue::new(width).range(16..=7680).suffix(" px"));
                         ui.label("×");
-                        ui.add(egui::DragValue::new(height).range(16..=4320).suffix(" px"));
+                        skin::drag_value(ui, egui::DragValue::new(height).range(16..=4320).suffix(" px"));
                     });
                     ui.end_row();
                     ui.label("Presets");
                     ui.horizontal_wrapped(|ui| {
                         for (label, w, h) in [("1080p", 1920, 1080), ("720p", 1280, 720), ("Square", 1080, 1080), ("Vertical", 1080, 1920)] {
-                            if ui.small_button(label).clicked() {
+                            if skin::small_button(ui, label).clicked() {
                                 (*width, *height) = (w, h);
                             }
                         }
                     });
                     ui.end_row();
                     ui.label("Frame rate");
-                    ui.add(egui::DragValue::new(fps).range(1..=120).suffix(" fps"));
+                    skin::drag_value(ui, egui::DragValue::new(fps).range(1..=120).suffix(" fps"));
                     ui.end_row();
                     ui.label("Length");
-                    ui.add(egui::DragValue::new(frames).range(1..=10000).suffix(" frames"));
+                    skin::drag_value(ui, egui::DragValue::new(frames).range(1..=10000).suffix(" frames"));
                     ui.end_row();
                 });
                 ui.add_space(8.0);
@@ -194,7 +194,7 @@ pub fn show(ctx: &egui::Context, shared: &mut SharedApp) {
                 ui.heading("Open project");
                 ui.add_space(6.0);
                 if shared.editor.dirty {
-                    ui.colored_label(theme::ACCENT, "Unsaved changes in the current project will be lost.");
+                    ui.colored_label(skin::accent(), "Unsaved changes in the current project will be lost.");
                 }
                 path_field(ui, path);
                 error_label(ui, error);
@@ -256,7 +256,7 @@ pub fn show(ctx: &egui::Context, shared: &mut SharedApp) {
 
 fn path_field(ui: &mut egui::Ui, path: &mut String) {
     ui.label("File");
-    ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
+    skin::text_field(ui, path);
 }
 
 fn error_label(ui: &mut egui::Ui, error: &Option<String>) {
@@ -276,12 +276,11 @@ fn buttons(
     ui.add_space(8.0);
     let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-        let confirm_button = egui::Button::new(RichText::new(confirm_label).strong()).fill(theme::ACCENT_DIM);
         let pressed_enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.add_enabled(enabled, confirm_button).clicked() || (enabled && pressed_enter)) && confirm() {
+        if (skin::primary_button(ui, enabled, confirm_label).clicked() || (enabled && pressed_enter)) && confirm() {
             *keep_open = false;
         }
-        if ui.button("Cancel").clicked() {
+        if skin::button(ui, "Cancel").clicked() {
             *keep_open = false;
         }
     });
@@ -330,12 +329,12 @@ fn export_form(ui: &mut egui::Ui, shared: &mut SharedApp, form: &mut ExportForm,
             let max = doc.frame_count;
             let mut first = form.first + 1;
             let mut last = form.last + 1;
-            ui.add(egui::DragValue::new(&mut first).range(1..=max));
+            skin::drag_value(ui, egui::DragValue::new(&mut first).range(1..=max));
             ui.label("to");
-            ui.add(egui::DragValue::new(&mut last).range(1..=max));
+            skin::drag_value(ui, egui::DragValue::new(&mut last).range(1..=max));
             form.first = first.saturating_sub(1).min(max - 1);
             form.last = last.saturating_sub(1).clamp(form.first, max - 1);
-            if ui.small_button("All").clicked() {
+            if skin::small_button(ui, "All").clicked() {
                 form.first = 0;
                 form.last = max - 1;
             }
@@ -356,7 +355,7 @@ fn export_form(ui: &mut egui::Ui, shared: &mut SharedApp, form: &mut ExportForm,
     }
     let any_available = form.formats.iter().any(|(_, ok)| ok.is_ok());
     if !any_available {
-        ui.colored_label(theme::ACCENT, "No export formats are available: the needed GStreamer plugins are missing.");
+        ui.colored_label(skin::accent(), "No export formats are available: the needed GStreamer plugins are missing.");
     }
 
     let settings = settings_for(form);
@@ -402,28 +401,28 @@ fn show_export_progress(ctx: &egui::Context, shared: &mut SharedApp) {
                 ExportState::Running { done, total } => {
                     ui.label(format!("Rendering frame {} of {total}…", (*done + 1).min(*total)));
                     ui.add(egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32).show_percentage());
-                    if ui.button("Cancel").clicked() {
+                    if skin::button(ui, "Cancel").clicked() {
                         export.cancel();
                     }
                 }
                 ExportState::Finished { path, frames } => {
-                    ui.label(RichText::new("Export finished").strong().color(theme::ACCENT));
+                    ui.label(RichText::new("Export finished").strong().color(skin::accent()));
                     ui.label(format!("{frames} frames written to"));
                     ui.label(RichText::new(path.display().to_string()).monospace().small());
-                    if ui.button("Close").clicked() {
+                    if skin::button(ui, "Close").clicked() {
                         dismiss = true;
                     }
                 }
                 ExportState::Failed(e) => {
                     ui.label(RichText::new("Export failed").strong().color(egui::Color32::from_rgb(240, 100, 100)));
                     ui.label(e);
-                    if ui.button("Close").clicked() {
+                    if skin::button(ui, "Close").clicked() {
                         dismiss = true;
                     }
                 }
                 ExportState::Cancelled => {
                     ui.label("Export cancelled.");
-                    if ui.button("Close").clicked() {
+                    if skin::button(ui, "Close").clicked() {
                         dismiss = true;
                     }
                 }

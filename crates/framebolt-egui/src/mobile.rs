@@ -129,7 +129,7 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels) {
             editor.delete_selection();
         }
 
-        ui.separator();
+        crate::skin::separator(ui);
         if widgets::icon_button(ui, icon::TOOLBOX, "Tools", shown.left, BUTTON).clicked() {
             shown.left = !shown.left;
         }

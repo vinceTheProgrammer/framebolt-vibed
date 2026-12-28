@@ -10,7 +10,7 @@ use framebolt_document::Editor;
 
 use crate::{
     panels::{Panel, PanelContext, PanelId, Platform},
-    theme, widgets,
+    skin, theme, widgets,
 };
 
 #[derive(Default)]
@@ -34,6 +34,10 @@ struct Metrics {
 impl Metrics {
     fn for_platform(platform: Platform) -> Metrics {
         match platform {
+            Platform::Desktop if skin::current().is_some() => {
+                let s = skin::current().unwrap().metrics();
+                Metrics { header_w: 184.0, ruler_h: s.ruler_h, row_h: s.row_h, cell_w: s.cell_w, button: s.button }
+            }
             Platform::Desktop => Metrics {
                 header_w: 180.0,
                 ruler_h: 22.0,
@@ -81,7 +85,11 @@ impl Panel for TimelinePanel {
 fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform) {
     let b = m.button;
     let contents = |ui: &mut egui::Ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().item_spacing.x = skin::current().map_or(3.0, |s| s.metrics().button_gap);
+        if skin::current().is_some() {
+            // Slanted and tilted buttons overhang their box a little.
+            ui.add_space(5.0);
+        }
 
         if widgets::action_button(ui, icon::SKIP_BACK, "First frame", b).clicked() {
             editor.playing = false;
@@ -127,14 +135,21 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
             editor.looping = !editor.looping;
         }
 
-        ui.label(
-            egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
-                .monospace(),
-        );
+        if skin::current().is_some() {
+            ui.add_space(6.0);
+        }
+        if !skin::current().is_some_and(|s| s.counter(ui, editor.frame + 1, editor.doc.frame_count)) {
+            ui.label(
+                egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
+                    .monospace(),
+            );
+        }
         if platform == Platform::Desktop {
             let mut fps = editor.doc.fps;
-            if ui
-                .add(egui::DragValue::new(&mut fps).range(1..=120).suffix(" fps"))
+            if skin::current().is_some() {
+                ui.add_space(6.0);
+            }
+            if skin::drag_value(ui, egui::DragValue::new(&mut fps).range(1..=120).suffix(" fps"))
                 .changed()
             {
                 editor.checkpoint();
@@ -142,7 +157,7 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
             }
         }
 
-        ui.separator();
+        skin::separator(ui);
         let editable = editor.layer_editable();
         if widgets::action_button_enabled(ui, editable, icon::DIAMOND, "New blank keyframe (F6)", b).clicked() {
             editor.insert_blank_key();
@@ -166,7 +181,7 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
             editor.onion_skin = !editor.onion_skin;
         }
 
-        ui.separator();
+        skin::separator(ui);
         if widgets::action_button(ui, icon::STACK_PLUS, "New layer", b).clicked() {
             editor.add_layer();
         }
@@ -264,6 +279,15 @@ impl TimelinePanel {
             }
         }
         cells_resp.context_menu(|ui| cell_menu(ui, editor));
+
+        if let Some(skin) = skin::current() {
+            let x_of = |f: usize| cells.left() + f as f32 * m.cell_w - self.scroll.x;
+            let scroll_y = self.scroll.y;
+            let y_of = |row: usize| cells.top() + row as f32 * m.row_h - scroll_y;
+            paint_skinned(ui, editor, m, skin, rect, ruler, headers, cells, &x_of, &y_of);
+            self.headers(ui, editor, m, headers, &y_of);
+            return;
+        }
 
         // ----- painting ----------------------------------------------------
         let painter = ui.painter_at(rect);
@@ -394,7 +418,10 @@ impl TimelinePanel {
     fn headers(&mut self, ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, area: Rect, y_of: &dyn Fn(usize) -> f32) {
         let layers = editor.doc.layers.len();
         let painter = ui.painter_at(area);
-        painter.rect_filled(area, 0.0, ui.visuals().panel_fill);
+        let skinned = skin::current();
+        if skinned.is_none() {
+            painter.rect_filled(area, 0.0, ui.visuals().panel_fill);
+        }
 
         let icon_w = m.row_h.min(30.0);
         for row in 0..layers {
@@ -405,7 +432,9 @@ impl TimelinePanel {
                 continue;
             }
             let current = li == editor.layer;
-            if current {
+            if let Some(s) = skinned {
+                s.layer_header(&painter, row_rect, current);
+            } else if current {
                 painter.rect_filled(row_rect, 0.0, Color32::from_rgb(44, 46, 54));
                 painter.rect_filled(
                     Rect::from_min_size(row_rect.min, vec2(3.0, m.row_h)),
@@ -414,8 +443,8 @@ impl TimelinePanel {
                 );
             }
 
-            let eye_rect = Rect::from_min_size(pos2(row_rect.left() + 4.0, y), vec2(icon_w, m.row_h));
-            let lock_rect = eye_rect.translate(vec2(icon_w, 0.0));
+            let eye_rect = Rect::from_min_size(pos2(row_rect.left() + if skinned.is_some() { 9.0 } else { 4.0 }, y), vec2(if skinned.is_some() { 24.0 } else { icon_w }, m.row_h));
+            let lock_rect = eye_rect.translate(vec2(eye_rect.width(), 0.0));
             let name_rect = Rect::from_min_max(pos2(lock_rect.right() + 4.0, y), row_rect.right_bottom());
 
             let layer_id = editor.doc.layers[li].id;
@@ -442,8 +471,10 @@ impl TimelinePanel {
             }
 
             let layer = &editor.doc.layers[li];
-            let dim = Color32::from_gray(110);
-            let on = Color32::from_gray(210);
+            let (dim, on) = match skinned {
+                Some(s) => (s.palette().weak.gamma_multiply(0.75), s.palette().text),
+                None => (Color32::from_gray(110), Color32::from_gray(210)),
+            };
             painter.text(
                 eye_rect.center(),
                 Align2::CENTER_CENTER,
@@ -456,7 +487,7 @@ impl TimelinePanel {
                 Align2::CENTER_CENTER,
                 if layer.locked { icon::LOCK } else { icon::LOCK_OPEN },
                 FontId::proportional(15.0),
-                if lock.hovered() { Color32::WHITE } else if layer.locked { theme::ACCENT } else { dim },
+                if lock.hovered() { Color32::WHITE } else if layer.locked { skin::accent() } else { dim },
             );
 
             let renaming = self.rename.as_ref().is_some_and(|(id, _)| *id == layer_id);
@@ -486,12 +517,96 @@ impl TimelinePanel {
                     color,
                 );
             }
+            if skinned.is_some() {
+                continue;
+            }
             painter.line_segment(
                 [pos2(area.left(), y + m.row_h), pos2(area.right(), y + m.row_h)],
                 Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)),
             );
         }
+        if skinned.is_some() {
+            return;
+        }
         painter.line_segment([area.right_top(), area.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)));
+    }
+}
+
+/// The grid as drawn by a skin. Same geometry as the classic grid above.
+#[allow(clippy::too_many_arguments)]
+fn paint_skinned(
+    ui: &egui::Ui,
+    editor: &Editor,
+    m: &Metrics,
+    skin: &dyn skin::Skin,
+    rect: Rect,
+    ruler: Rect,
+    headers: Rect,
+    cells: Rect,
+    x_of: &dyn Fn(usize) -> f32,
+    y_of: &dyn Fn(usize) -> f32,
+) {
+    let layers = editor.doc.layers.len();
+    let frames = editor.doc.frame_count;
+    let painter = ui.painter_at(rect);
+    skin.timeline_bg(&painter, rect, ruler, headers);
+    painter.text(
+        pos2(rect.left() + 9.0, ruler.center().y),
+        Align2::LEFT_CENTER,
+        format!("{layers} layer{}", if layers == 1 { "" } else { "s" }),
+        FontId::proportional(11.5),
+        skin.palette().weak,
+    );
+
+    let visible = |f: usize| x_of(f + 1) >= cells.left() && x_of(f) <= cells.right();
+    let ruler_painter = painter.with_clip_rect(ruler);
+    for f in (0..frames).filter(|f| visible(*f)) {
+        let number = f + 1;
+        let major = number % 5 == 0 || number == 1;
+        skin.ruler_tick(&ruler_painter, ruler, x_of(f), major.then_some(number));
+    }
+
+    // Leaning and pointed shapes may lean into the gutter beside the headers.
+    let cell_painter = painter.with_clip_rect(Rect::from_min_max(cells.min - vec2(5.0, 0.0), cells.max));
+    let end_x = x_of(frames).min(cells.right());
+    let mut cursor_row = None;
+    for row in 0..layers {
+        let li = layers - 1 - row;
+        let layer = &editor.doc.layers[li];
+        let y = y_of(row);
+        if y > cells.bottom() || y + m.row_h < cells.top() {
+            continue;
+        }
+        let current = li == editor.layer;
+        if current {
+            cursor_row = Some(row);
+        }
+        skin.row(&cell_painter, Rect::from_min_max(pos2(cells.left(), y), pos2(end_x, y + m.row_h)), current);
+        for (&key, drawing) in layer.keys.range(..frames) {
+            let (x0, x1) = (x_of(key), x_of(layer.exposure_end(key, frames) + 1));
+            if x1 < cells.left() || x0 > cells.right() {
+                continue;
+            }
+            skin.exposure(
+                &cell_painter,
+                &skin::Exposure {
+                    rect: Rect::from_min_max(pos2(x0, y), pos2(x1, y + m.row_h)),
+                    cell_w: m.cell_w,
+                    current,
+                    hidden: !layer.visible,
+                    empty: drawing.shapes.is_empty(),
+                },
+            );
+        }
+    }
+
+    let px = x_of(editor.frame) + m.cell_w * 0.5;
+    if px >= ruler.left() && px <= ruler.right() {
+        skin.playhead(&painter, px, ruler, rect.bottom(), editor.frame + 1);
+    }
+    if let Some(row) = cursor_row {
+        let cell = Rect::from_min_size(pos2(x_of(editor.frame), y_of(row)), vec2(m.cell_w, m.row_h));
+        skin.cell_cursor(&cell_painter, cell);
     }
 }
 

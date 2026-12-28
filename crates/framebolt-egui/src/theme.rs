@@ -1,6 +1,7 @@
 //! Framebolt's look: a dark, low-contrast chrome so the artwork stands out,
 //! with one warm accent colour.
 
+use crate::skin;
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
 pub const ACCENT: Color32 = Color32::from_rgb(255, 176, 46);
@@ -12,7 +13,11 @@ const BG_2: Color32 = Color32::from_rgb(36, 38, 43);
 const BG_3: Color32 = Color32::from_rgb(48, 50, 57);
 const TEXT: Color32 = Color32::from_rgb(214, 216, 222);
 
-pub fn apply(ctx: &egui::Context) {
+pub fn apply(ctx: &egui::Context, skin: Option<&dyn skin::Skin>) {
+    if let Some(skin) = skin {
+        skin::apply(ctx, skin);
+        return;
+    }
     let mut fonts = egui::FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     ctx.set_fonts(fonts);
@@ -79,6 +84,9 @@ pub fn apply_touch_spacing(ctx: &egui::Context) {
 
 /// Small grey section heading used in side panels.
 pub fn section_heading(ui: &mut egui::Ui, text: &str) {
+    if skin::heading(ui, text) {
+        return;
+    }
     ui.add_space(4.0);
     ui.label(
         egui::RichText::new(text.to_uppercase())

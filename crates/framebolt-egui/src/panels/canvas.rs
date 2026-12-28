@@ -8,7 +8,7 @@ use crate::{
     input::{CanvasInteractionState, handle_canvas_input},
     paint::{self, View},
     panels::{Panel, PanelContext, PanelId, Platform},
-    theme,
+    skin,
     tools::ToolState,
     widgets,
 };
@@ -72,6 +72,19 @@ impl Panel for CanvasPanel {
         let editor = &ctx.shared.editor;
         let doc = &editor.doc;
 
+        if let Some(s) = skin::current() {
+            let paper = doc.paper();
+            let view = View { camera: &self.camera, rect };
+            let corners = [
+                Vec2::new(paper.min.x, paper.max.y),
+                Vec2::new(paper.max.x, paper.max.y),
+                Vec2::new(paper.max.x, paper.min.y),
+                Vec2::new(paper.min.x, paper.min.y),
+            ]
+            .map(|p| view.to_screen(p));
+            s.canvas(&painter, rect, &corners);
+        }
+
         // The paper comes from the GPU renderer when there is one, otherwise
         // from egui's painter (OpenGL fallback).
         match (ctx.shared.renderer.as_ref(), ctx.queue) {
@@ -104,8 +117,8 @@ impl Panel for CanvasPanel {
         };
         paint::paint_frame(&painter, &view, editor);
         paint::paint_paper_border(&painter, &view, doc);
-        paint::paint_selection(&painter, &view, editor, theme::ACCENT);
-        self.tools.paint_preview(&painter, &view, editor, theme::ACCENT);
+        paint::paint_selection(&painter, &view, editor, skin::accent());
+        self.tools.paint_preview(&painter, &view, editor, skin::accent());
 
         if response.hovered() && !matches!(editor.tool, framebolt_document::Tool::Move) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -136,22 +149,38 @@ impl CanvasPanel {
         let galley = painter.layout_no_wrap(info, egui::FontId::proportional(12.5), Color32::from_gray(220));
         let pos = rect.left_top() + egui::vec2(10.0, 10.0);
         let bg = egui::Rect::from_min_size(pos, galley.size()).expand2(egui::vec2(8.0, 4.0));
-        painter.rect_filled(bg, 6.0, Color32::from_black_alpha(150));
+        let (pos, bg) = match skin::current() {
+            Some(s) => {
+                let offset = egui::vec2(12.0, 6.0);
+                let bg = bg.expand2(egui::vec2(7.0, 3.0)).translate(offset);
+                painter.add(s.plate(&painter, bg, skin::State::default(), skin::Role::Hud, 2));
+                (pos + offset, bg)
+            }
+            None => (pos, bg),
+        };
+        if skin::current().is_none() {
+            painter.rect_filled(bg, 6.0, Color32::from_black_alpha(150));
+        }
         painter.galley(pos, galley, Color32::WHITE);
 
         let button = if ctx.platform == Platform::Mobile { 40.0 } else { 28.0 };
-        let area_pos = rect.right_top() + egui::vec2(-10.0, 10.0);
+        let inset = if skin::current().is_some() { 18.0 } else { 10.0 };
+        let area_pos = rect.right_top() + egui::vec2(-inset, inset.min(12.0));
         egui::Area::new(ui.id().with("canvas_hud"))
             .order(egui::Order::Foreground)
             .fixed_pos(area_pos)
             .pivot(Align2::RIGHT_TOP)
             .constrain_to(rect)
             .show(ui.ctx(), |ui| {
-                egui::Frame::new()
-                    .fill(Color32::from_black_alpha(150))
-                    .corner_radius(8.0)
-                    .inner_margin(4.0)
-                    .show(ui, |ui| {
+                let slot = ui.painter().add(egui::Shape::Noop);
+                let frame = match skin::current() {
+                    Some(_) => egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 4)),
+                    None => egui::Frame::new()
+                        .fill(Color32::from_black_alpha(150))
+                        .corner_radius(8.0)
+                        .inner_margin(4.0),
+                };
+                let shown = frame.show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             let center = Vec2::new(rect.width() * 0.5, rect.height() * 0.5);
@@ -184,6 +213,10 @@ impl CanvasPanel {
                             }
                         });
                     });
+                if let Some(s) = skin::current() {
+                    let plate = s.plate(ui.painter(), shown.response.rect, skin::State::default(), skin::Role::Hud, 6);
+                    ui.painter().set(slot, plate);
+                }
             });
     }
 

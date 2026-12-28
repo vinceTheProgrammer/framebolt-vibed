@@ -4,7 +4,7 @@ use framebolt_document::{Rgba, Tool};
 
 use crate::{
     panels::{Panel, PanelContext, PanelId, Platform},
-    theme, widgets,
+    skin, theme, widgets,
 };
 
 #[derive(Default)]
@@ -36,8 +36,9 @@ impl Panel for ToolsPanel {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
         let touch = ctx.platform == Platform::Mobile;
-        let button = if touch { 46.0 } else { 36.0 };
-        let gap = 4.0;
+        let style = skin::current().map(|s| s.metrics());
+        let button = if touch { 46.0 } else { style.map_or(36.0, |m| m.tool) };
+        let gap = style.map_or(4.0, |m| m.tool_gap);
         let available = ui.available_size();
         let editor = &mut ctx.shared.editor;
 
@@ -56,7 +57,7 @@ impl Panel for ToolsPanel {
                     for tool in Tool::ALL {
                         show_tool(ui, editor, tool);
                     }
-                    ui.separator();
+                    skin::separator(ui);
                     color_pair(ui, &mut editor.stroke_color, &mut editor.fill_color, button);
                 });
             });
@@ -66,21 +67,35 @@ impl Panel for ToolsPanel {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             let columns = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, 5);
-            ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
-            egui::Grid::new("tool_grid")
-                .spacing([gap, gap])
-                .min_col_width(button)
-                .show(ui, |ui| {
-                for (i, tool) in Tool::ALL.into_iter().enumerate() {
-                    show_tool(ui, editor, tool);
-                    if (i + 1) % columns == 0 {
-                        ui.end_row();
+            let spacing = ui.spacing().item_spacing;
+            if skin::current().is_some_and(|s| s.honeycomb()) {
+                let cells = widgets::honeycomb(ui, Tool::ALL.len(), button, gap, 5);
+                for (tool, rect) in Tool::ALL.into_iter().zip(cells) {
+                    let tip = format!("{} ({})", tool.name(), tool.shortcut());
+                    if widgets::icon_button_at(ui, rect, tool_icon(tool), &tip, editor.tool == tool).clicked() {
+                        editor.tool = tool;
                     }
                 }
-            });
+            } else {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                egui::Grid::new("tool_grid")
+                    .spacing([gap, gap])
+                    .min_col_width(button)
+                    .show(ui, |ui| {
+                    for (i, tool) in Tool::ALL.into_iter().enumerate() {
+                        show_tool(ui, editor, tool);
+                        if (i + 1) % columns == 0 {
+                            ui.end_row();
+                        }
+                    }
+                });
+            }
+            if skin::current().is_some() {
+                ui.spacing_mut().item_spacing = spacing;
+            }
 
             ui.add_space(8.0);
-            ui.separator();
+            skin::separator(ui);
             if columns >= 3 {
                 theme::section_heading(ui, "Colour");
             }
@@ -100,7 +115,7 @@ pub fn color_pair(ui: &mut egui::Ui, stroke: &mut Rgba, fill: &mut Rgba, size: f
     // Stack the swatches in narrow strips (the mobile tool bar).
     let narrow = ui.available_width() < swatch.x * 2.0 + 8.0;
     let swatches = |ui: &mut egui::Ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+        ui.spacing_mut().item_spacing = egui::Vec2::splat(if skin::current().is_some() { 5.0 } else { 2.0 });
         widgets::color_picker_swatch(ui, stroke, swatch, "Stroke colour");
         widgets::color_picker_swatch(ui, fill, swatch, "Fill colour");
     };
@@ -115,7 +130,7 @@ pub fn color_pair(ui: &mut egui::Ui, stroke: &mut Rgba, fill: &mut Rgba, size: f
         format!("{}  Swap", icon::ARROWS_LEFT_RIGHT)
     };
     let swap = |ui: &mut egui::Ui| {
-        ui.small_button(label)
+        skin::small_button(ui, label)
             .on_hover_text("Swap stroke and fill colours")
             .clicked()
     };
@@ -129,18 +144,10 @@ pub fn color_pair(ui: &mut egui::Ui, stroke: &mut Rgba, fill: &mut Rgba, size: f
 pub fn tool_size_slider(ui: &mut egui::Ui, editor: &mut framebolt_document::Editor) {
     match editor.tool {
         Tool::Eraser => {
-            ui.add(
-                egui::Slider::new(&mut editor.eraser_radius, 1.0..=200.0)
-                    .logarithmic(true)
-                    .text("Radius"),
-            );
+            skin::slider(ui, &mut editor.eraser_radius, 1.0..=200.0, true, false, "Radius");
         }
         Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
-            ui.add(
-                egui::Slider::new(&mut editor.brush_width, 0.5..=200.0)
-                    .logarithmic(true)
-                    .text("Width"),
-            );
+            skin::slider(ui, &mut editor.brush_width, 0.5..=200.0, true, false, "Width");
         }
         _ => {}
     }

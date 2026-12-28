@@ -90,6 +90,9 @@ Framebolt is a frame-by-frame vector animation editor.
   Enter play. Right-click the grid for more. Onion skin shows the previous (red) and next (green) keys.
 - **Files**: projects save as `.framebolt` (JSON). File → Export Animation (Ctrl+E) renders MP4 (H.264),
   WebM (VP9) or a PNG sequence through GStreamer; formats whose plugins are missing are greyed out.
+- **Styles**: View → Style switches between looks (Classic, Strike, Hive, Cutout, Filament, Rostrum), or start with
+  one: `FRAMEBOLT_SKIN=cutout cargo run`. Each is one file in `crates/framebolt-egui/src/skin/`. Render them all with
+  `cargo run -p framebolt-egui --example skin_gallery -- docs/skins`.
 - `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.
 
 # Mobile

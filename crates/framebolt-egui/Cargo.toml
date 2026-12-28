@@ -11,7 +11,7 @@ framebolt-canvas = { path = "../../crates/framebolt-canvas" }
 type-map = "0.5.1"
 wgpu.workspace = true
 glam.workspace = true
-egui-phosphor = "0.11"
+egui-phosphor = { version = "0.11", features = ["regular", "fill", "light", "bold"] }
 egui.workspace = true
 egui-wgpu = "0.33.3"
 egui_dock.workspace = true

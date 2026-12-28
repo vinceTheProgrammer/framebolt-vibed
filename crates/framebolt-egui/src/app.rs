@@ -22,12 +22,13 @@ impl SharedApp {
     }
 
     pub fn configure_egui(ctx: &egui::Context) {
-        crate::theme::apply(ctx);
+        crate::skin::select(ctx, crate::skin::index_from_env());
     }
 
     /// Per-frame work that is not tied to a panel: playback and export
     /// progress.
     pub fn begin_frame(&mut self, ctx: &egui::Context) {
+        crate::skin::finish_switch();
         let dt = ctx.input(|i| i.stable_dt);
         self.editor.tick_playback(dt);
         if self.editor.playing {

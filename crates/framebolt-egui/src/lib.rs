@@ -8,6 +8,7 @@ pub mod paint;
 pub mod panels;
 pub mod renderer;
 pub mod shortcuts;
+pub mod skin;
 pub mod theme;
 pub mod tools;
 pub mod widgets;

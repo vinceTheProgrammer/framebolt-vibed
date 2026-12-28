@@ -4,7 +4,7 @@ use framebolt_document::{Editor, Tool};
 
 use crate::{
     panels::{Panel, PanelContext, PanelId, tools::tool_size_slider},
-    theme, widgets,
+    skin, theme, widgets,
 };
 
 /// Tool options, selection, layer and document settings.
@@ -26,12 +26,16 @@ impl Panel for PropertiesPanel {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(4.0);
+                if skin::current().is_some() {
+                    // Room for shadows and glows, and for the corner cuts.
+                    ui.set_width((ui.available_width() - 6.0).max(0.0));
+                }
                 tool_section(ui, editor);
-                ui.separator();
+                skin::separator(ui);
                 selection_section(ui, editor);
-                ui.separator();
+                skin::separator(ui);
                 layer_section(ui, editor);
-                ui.separator();
+                skin::separator(ui);
                 document_section(ui, editor);
             });
     }
@@ -56,7 +60,9 @@ fn undoable<T: Clone + PartialEq>(
         }
         set(editor, value);
         editor.dirty = true;
-        ui.data_mut(|d| d.insert_temp(id, response.dragged() || response.has_focus()));
+        // Ask before `data_mut`: it holds the context lock that `has_focus` needs.
+        let active = response.dragged() || response.has_focus();
+        ui.data_mut(|d| d.insert_temp(id, active));
     } else if !response.dragged() && !response.has_focus() {
         ui.data_mut(|d| d.remove::<bool>(response.id.with("undo_group")));
     }
@@ -70,8 +76,8 @@ fn tool_section(ui: &mut egui::Ui, editor: &mut Editor) {
     tool_size_slider(ui, editor);
     if matches!(editor.tool, Tool::Rectangle | Tool::Ellipse) {
         ui.horizontal(|ui| {
-            ui.checkbox(&mut editor.shape_stroke, "Outline");
-            ui.checkbox(&mut editor.shape_fill, "Fill");
+            skin::checkbox(ui, &mut editor.shape_stroke, "Outline");
+            skin::checkbox(ui, &mut editor.shape_fill, "Fill");
         });
     }
 
@@ -108,7 +114,7 @@ fn selection_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let count = editor.selection.len();
     if count == 0 {
         ui.label(RichText::new("Nothing selected. Use the lasso or move tool.").small().weak());
-        if ui.button("Select all").clicked() {
+        if skin::button(ui, "Select all").clicked() {
             editor.select_all();
         }
         return;
@@ -118,7 +124,7 @@ fn selection_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let editable = editor.layer_editable();
     ui.add_enabled_ui(editable, |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("{} Stroke colour", icon::PAINT_BRUSH)).on_hover_text("Apply the stroke colour and width").clicked() {
+            if skin::button(ui, format!("{} Stroke colour", icon::PAINT_BRUSH)).on_hover_text("Apply the stroke colour and width").clicked() {
                 let (color, width) = (editor.stroke_color, editor.brush_width);
                 edit_selected(editor, |s| {
                     let scale = s.scale_factor().max(1e-3);
@@ -128,7 +134,7 @@ fn selection_section(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 });
             }
-            if ui.button(format!("{} Fill colour", icon::PAINT_BUCKET)).clicked() {
+            if skin::button(ui, format!("{} Fill colour", icon::PAINT_BUCKET)).clicked() {
                 let fill = editor.fill_color;
                 edit_selected(editor, |s| {
                     if s.is_closed() {
@@ -136,21 +142,21 @@ fn selection_section(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 });
             }
-            if ui.button("Remove fill").clicked() {
+            if skin::button(ui, "Remove fill").clicked() {
                 edit_selected(editor, |s| s.fill = None);
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("{} Duplicate", icon::COPY)).clicked() {
+            if skin::button(ui, format!("{} Duplicate", icon::COPY)).clicked() {
                 duplicate_selection(editor);
             }
-            if ui.button(format!("{} Forward", icon::ARROW_UP)).on_hover_text("Bring to front").clicked() {
+            if skin::button(ui, format!("{} Forward", icon::ARROW_UP)).on_hover_text("Bring to front").clicked() {
                 reorder_selection(editor, true);
             }
-            if ui.button(format!("{} Back", icon::ARROW_DOWN)).on_hover_text("Send to back").clicked() {
+            if skin::button(ui, format!("{} Back", icon::ARROW_DOWN)).on_hover_text("Send to back").clicked() {
                 reorder_selection(editor, false);
             }
-            if ui.button(format!("{} Delete", icon::TRASH)).clicked() {
+            if skin::button(ui, format!("{} Delete", icon::TRASH)).clicked() {
                 editor.delete_selection();
             }
         });
@@ -213,27 +219,26 @@ fn layer_section(ui: &mut egui::Ui, editor: &mut Editor) {
         editor,
         |e| e.doc.layers[layer].name.clone(),
         |e, v| e.doc.layers[layer].name = v,
-        |ui, v| ui.add(egui::TextEdit::singleline(v).desired_width(f32::INFINITY)),
+        |ui, v| skin::text_field(ui, v),
     );
     undoable(
         ui,
         editor,
         |e| e.doc.layers[layer].opacity,
         |e, v| e.doc.layers[layer].opacity = v,
-        |ui, v| ui.add(egui::Slider::new(v, 0.0..=1.0).text("Opacity").custom_formatter(|v, _| format!("{:.0}%", v * 100.0))),
+        |ui, v| skin::slider(ui, v, 0.0..=1.0, false, true, "Opacity"),
     );
     ui.horizontal(|ui| {
-        undoable(ui, editor, |e| e.doc.layers[layer].visible, |e, v| e.doc.layers[layer].visible = v, |ui, v| ui.checkbox(v, "Visible"));
-        undoable(ui, editor, |e| e.doc.layers[layer].locked, |e, v| e.doc.layers[layer].locked = v, |ui, v| ui.checkbox(v, "Locked"));
+        undoable(ui, editor, |e| e.doc.layers[layer].visible, |e, v| e.doc.layers[layer].visible = v, |ui, v| skin::checkbox(ui, v, "Visible"));
+        undoable(ui, editor, |e| e.doc.layers[layer].locked, |e, v| e.doc.layers[layer].locked = v, |ui, v| skin::checkbox(ui, v, "Locked"));
     });
 
     theme::section_heading(ui, "Onion skin");
     ui.horizontal(|ui| {
-        ui.checkbox(&mut editor.onion_skin, "Show");
-        ui.add_enabled(
-            editor.onion_skin,
-            egui::DragValue::new(&mut editor.onion_frames).range(1..=5).suffix(" keys"),
-        );
+        skin::checkbox(ui, &mut editor.onion_skin, "Show");
+        ui.add_enabled_ui(editor.onion_skin, |ui| {
+            skin::drag_value(ui, egui::DragValue::new(&mut editor.onion_frames).range(1..=5).suffix(" keys"))
+        });
     });
 }
 
@@ -242,13 +247,13 @@ fn document_section(ui: &mut egui::Ui, editor: &mut Editor) {
     egui::Grid::new("document").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label("Size");
         ui.horizontal(|ui| {
-            undoable(ui, editor, |e| e.doc.width, |e, v| e.doc.width = v, |ui, v| ui.add(egui::DragValue::new(v).range(16..=7680)));
+            undoable(ui, editor, |e| e.doc.width, |e, v| e.doc.width = v, |ui, v| skin::drag_value(ui, egui::DragValue::new(v).range(16..=7680)));
             ui.label("×");
-            undoable(ui, editor, |e| e.doc.height, |e, v| e.doc.height = v, |ui, v| ui.add(egui::DragValue::new(v).range(16..=4320)));
+            undoable(ui, editor, |e| e.doc.height, |e, v| e.doc.height = v, |ui, v| skin::drag_value(ui, egui::DragValue::new(v).range(16..=4320)));
         });
         ui.end_row();
         ui.label("Frame rate");
-        undoable(ui, editor, |e| e.doc.fps, |e, v| e.doc.fps = v, |ui, v| ui.add(egui::DragValue::new(v).range(1..=120).suffix(" fps")));
+        undoable(ui, editor, |e| e.doc.fps, |e, v| e.doc.fps = v, |ui, v| skin::drag_value(ui, egui::DragValue::new(v).range(1..=120).suffix(" fps")));
         ui.end_row();
         ui.label("Length");
         undoable(
@@ -259,7 +264,7 @@ fn document_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 e.doc.set_frame_count(v);
                 e.clamp();
             },
-            |ui, v| ui.add(egui::DragValue::new(v).range(1..=10000).suffix(" frames")),
+            |ui, v| skin::drag_value(ui, egui::DragValue::new(v).range(1..=10000).suffix(" frames")),
         );
         ui.end_row();
         ui.label("");
