@@ -58,7 +58,7 @@ impl Panel for ToolsPanel {
                     }
                 });
             });
-            widgets::scroll_hints(ui, &out);
+            widgets::scroll_hints(ui, &out, touch);
             return;
         }
 
@@ -92,7 +92,7 @@ impl Panel for ToolsPanel {
                 ui.spacing_mut().item_spacing = spacing;
             }
         });
-        widgets::scroll_hints(ui, &out);
+        widgets::scroll_hints(ui, &out, touch);
     }
 }
 

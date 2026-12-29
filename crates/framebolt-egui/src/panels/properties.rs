@@ -3,7 +3,7 @@ use egui_phosphor::regular as icon;
 use framebolt_document::{Editor, Tool};
 
 use crate::{
-    panels::{Panel, PanelContext, PanelId, tools::tool_size_slider},
+    panels::{Panel, PanelContext, PanelId, Platform, tools::tool_size_slider},
     skin, theme, widgets,
 };
 
@@ -38,7 +38,7 @@ impl Panel for PropertiesPanel {
                 skin::separator(ui);
                 document_section(ui, editor);
             });
-        widgets::scroll_hints(ui, &out);
+        widgets::scroll_hints(ui, &out, ctx.platform == Platform::Mobile);
     }
 }
 

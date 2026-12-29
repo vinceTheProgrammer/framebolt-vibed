@@ -209,7 +209,7 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
         .id_salt("timeline_toolbar")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(ui, |ui| ui.horizontal(contents));
-    widgets::scroll_hints(ui, &out);
+    widgets::scroll_hints(ui, &out, platform == Platform::Mobile);
 }
 
 impl TimelinePanel {
@@ -625,6 +625,7 @@ fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, pl
         &painter,
         cells,
         [scroll.y > 0.5, scroll.y < max.y - 0.5, scroll.x > 0.5, scroll.x < max.x - 0.5],
+        platform == Platform::Mobile,
     );
     let thickness = if platform == Platform::Mobile { 3.0 } else { 4.0 };
     let color = skin::current().map_or(Color32::from_gray(150), |s| s.palette().weak).gamma_multiply(0.8);
