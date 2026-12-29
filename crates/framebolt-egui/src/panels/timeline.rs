@@ -46,7 +46,8 @@ impl Metrics {
                 button: 28.0,
             },
             Platform::Mobile => Metrics {
-                header_w: 128.0,
+                // Skins put a lamp or similar on the header; keep names readable.
+                header_w: if skin::current().is_some() { 168.0 } else { 128.0 },
                 ruler_h: 26.0,
                 row_h: 38.0,
                 cell_w: 26.0,

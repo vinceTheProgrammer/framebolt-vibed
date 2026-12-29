@@ -9,7 +9,7 @@ use crate::{
     app::SharedApp,
     dialogs::{self, Dialog},
     panels::{PanelContext, PanelId, PanelLocation, PanelRegistry, Platform},
-    theme, widgets,
+    skin, theme, widgets,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -22,6 +22,23 @@ pub struct ShownPanels {
 
 const BUTTON: f32 = 44.0;
 
+/// Room between the screen edge or a neighbouring panel and a skin's faceplate.
+const GAP: f32 = 3.0;
+/// Room between a faceplate's edge and the controls on it. Smaller than on
+/// desktop: a phone has no space to spare.
+const INSET: f32 = 9.0;
+
+/// Frame for a side or bottom panel: the skin's backdrop, with the faceplate
+/// drawn by [`show_panel`] inside it.
+fn panel_frame() -> Option<egui::Frame> {
+    let s = skin::current()?;
+    Some(
+        egui::Frame::NONE
+            .fill(s.palette().bg)
+            .inner_margin(egui::Margin::same((GAP + INSET) as i8)),
+    )
+}
+
 fn show_panel(
     ui: &mut egui::Ui,
     panels: &mut PanelRegistry,
@@ -31,6 +48,11 @@ fn show_panel(
     location: PanelLocation,
 ) {
     if let Some(panel) = panels.panel_mut(id) {
+        if let Some(s) = skin::current()
+            && id != PanelId::Canvas
+        {
+            s.panel(ui.painter(), ui.max_rect().expand(INSET), id);
+        }
         let mut panel_ctx = PanelContext {
             platform: Platform::Mobile,
             shared,
@@ -48,47 +70,70 @@ pub fn show(
     panels: &mut PanelRegistry,
     shown: &mut ShownPanels,
 ) {
-    let styled = egui::Id::new("framebolt_touch_style");
-    if !ctx.data(|d| d.get_temp::<bool>(styled).unwrap_or(false)) {
-        theme::apply_touch_spacing(ctx);
-        ctx.data_mut(|d| d.insert_temp(styled, true));
-    }
-
     shared.begin_frame(ctx);
 
-    egui::TopBottomPanel::top("mobile_top_bar")
-        .exact_height(BUTTON + 12.0)
-        .show(ctx, |ui| top_bar(ui, shared, shown));
+    // Bigger hit targets, applied again whenever the style changes (a skin
+    // installs its own spacing).
+    let styled = egui::Id::new("framebolt_touch_style");
+    let style = skin::index() + 1;
+    if ctx.data(|d| d.get_temp::<usize>(styled)) != Some(style) {
+        theme::apply_touch_spacing(ctx);
+        ctx.data_mut(|d| d.insert_temp(styled, style));
+    }
+
+    let skinned = skin::current();
+    let mut top = egui::TopBottomPanel::top("mobile_top_bar").exact_height(BUTTON + 12.0);
+    if skinned.is_some() {
+        top = top.frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0))).show_separator_line(false);
+    }
+    top.show(ctx, |ui| {
+        if let Some(s) = skin::current() {
+            s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(8.0, 0.0)), true);
+        }
+        top_bar(ui, shared, shown)
+    });
+
+    // On a phone in landscape the canvas needs most of the room.
+    let screen = ctx.content_rect();
+    let extra = if skinned.is_some() { 2.0 * (GAP + INSET) } else { 0.0 };
 
     if shown.left {
-        egui::SidePanel::left("tools_panel")
-            .resizable(false)
-            .exact_width(BUTTON + 24.0)
-            .show(ctx, |ui| show_panel(ui, panels, PanelId::Tools, shared, queue, PanelLocation::Left));
+        let mut panel = egui::SidePanel::left("tools_panel").resizable(false).exact_width(BUTTON + 24.0 + extra);
+        if let Some(frame) = panel_frame() {
+            panel = panel.frame(frame).show_separator_line(false);
+        }
+        panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Tools, shared, queue, PanelLocation::Left));
     }
 
     if shown.right {
-        egui::SidePanel::right("properties_panel")
+        let mut panel = egui::SidePanel::right("properties_panel")
             .resizable(true)
-            .default_width(280.0)
-            .show(ctx, |ui| {
-                show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right)
-            });
+            .default_width((screen.width() * 0.3).clamp(220.0, 300.0))
+            .min_width(180.0);
+        if let Some(frame) = panel_frame() {
+            panel = panel.frame(frame).show_separator_line(false);
+        }
+        panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right));
     }
 
     if shown.bottom {
-        egui::TopBottomPanel::bottom("timeline_panel")
+        let mut panel = egui::TopBottomPanel::bottom("timeline_panel")
             .resizable(true)
-            .default_height(200.0)
-            .min_height(130.0)
-            .max_height(ctx.content_rect().height() * 0.5)
-            .show(ctx, |ui| {
-                show_panel(ui, panels, PanelId::Timeline, shared, queue, PanelLocation::Bottom)
-            });
+            .default_height((screen.height() * 0.36).clamp(140.0, 220.0) + extra)
+            .min_height(130.0 + extra)
+            .max_height(screen.height() * 0.5);
+        if let Some(frame) = panel_frame() {
+            panel = panel.frame(frame).show_separator_line(false);
+        }
+        panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Timeline, shared, queue, PanelLocation::Bottom));
     }
 
+    let mut frame = egui::Frame::NONE;
+    if let Some(s) = skinned {
+        frame = frame.fill(s.palette().bg).inner_margin(egui::Margin::same(GAP as i8));
+    }
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE)
+        .frame(frame)
         .show(ctx, |ui| show_panel(ui, panels, PanelId::Canvas, shared, queue, PanelLocation::Center));
 
     dialogs::show(ctx, shared);
@@ -115,6 +160,15 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels) {
             if ui.button(format!("{}  Export animation…", icon::EXPORT)).clicked() {
                 shared.dialog = Some(Dialog::export(shared));
             }
+            ui.separator();
+            ui.menu_button(format!("{}  Style", icon::PALETTE), |ui| {
+                for (i, name) in skin::NAMES.into_iter().enumerate() {
+                    if ui.radio(skin::index() == i, name).clicked() {
+                        skin::switch(ui.ctx(), i);
+                        ui.close();
+                    }
+                }
+            });
         });
 
         let editor = &mut shared.editor;

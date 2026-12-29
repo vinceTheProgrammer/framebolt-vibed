@@ -1,6 +1,9 @@
 //! Renders the real editor UI with a demo animation to PNGs, one per skin.
 //!
 //! `cargo run -p framebolt-egui --example skin_gallery -- OUT_DIR [SKIN] [WIDTH HEIGHT]`
+//!
+//! `SKIN_GALLERY_MOBILE=1` renders the touch layout instead (try 844 390, an
+//! iPhone in landscape).
 
 use egui_dock::DockState;
 use egui_kittest::Harness;
@@ -9,6 +12,7 @@ use framebolt_egui::{
     app::SharedApp,
     desktop::{self, DockTab},
     dialogs::Dialog,
+    mobile::{self, ShownPanels},
     panels::{
         PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
     },
@@ -161,6 +165,8 @@ fn main() {
         };
         // SKIN_GALLERY_DIALOG=1 shows the selection tools and a dialog.
         let dialog = std::env::var_os("SKIN_GALLERY_DIALOG").is_some();
+        let touch = std::env::var_os("SKIN_GALLERY_MOBILE").is_some();
+        let mut shown = ShownPanels { top: true, bottom: true, left: true, right: true };
         if dialog {
             app.shared.editor.tool = Tool::Rectangle;
             app.shared.editor.select_all();
@@ -179,10 +185,15 @@ fn main() {
                     ready = true;
                     return;
                 }
-                desktop::show(ctx, None, &mut app.shared, &mut app.panels, &mut app.dock);
+                if touch {
+                    mobile::show(ctx, None, &mut app.shared, &mut app.panels, &mut shown);
+                } else {
+                    desktop::show(ctx, None, &mut app.shared, &mut app.panels, &mut app.dock);
+                }
             });
         harness.run_steps(6);
-        let path = out.join(format!("{index}-{}{}.png", name.to_lowercase(), if dialog { "-dialog" } else { "" }));
+        let suffix = format!("{}{}", if touch { "-mobile" } else { "" }, if dialog { "-dialog" } else { "" });
+        let path = out.join(format!("{index}-{}{suffix}.png", name.to_lowercase()));
         harness.render().expect("render").save(&path).unwrap();
         println!("{}", path.display());
     }

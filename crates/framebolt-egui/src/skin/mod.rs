@@ -5,8 +5,9 @@
 //! behaviour. [`current`] returns `None` for the original look, in which case
 //! everything falls back to stock egui widgets.
 //!
-//! Pick one with `FRAMEBOLT_SKIN=strike|hive|cutout|filament|rostrum` or from
-//! View > Style.
+//! Rostrum is the default. Pick another with
+//! `FRAMEBOLT_SKIN=classic|strike|hive|cutout|filament|rostrum` or from
+//! View > Style (Menu > Style on the touch layout).
 
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -185,6 +186,11 @@ pub trait Skin: Sync {
 /// Every look, in menu order. The first is the original one.
 pub const NAMES: [&str; 6] = ["Classic", "Strike", "Hive", "Cutout", "Filament", "Rostrum"];
 
+/// The look Framebolt starts with: Rostrum.
+pub const DEFAULT: usize = 5;
+
+// Starts as Classic, which needs no fonts installed; `SharedApp::configure_egui`
+// selects the default (or FRAMEBOLT_SKIN) at startup.
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn index() -> usize {
@@ -232,11 +238,11 @@ pub fn finish_switch() {
 
 pub fn index_from_env() -> usize {
     let Ok(name) = std::env::var("FRAMEBOLT_SKIN") else {
-        return 0;
+        return DEFAULT;
     };
     NAMES.iter().position(|n| n.eq_ignore_ascii_case(name.trim())).unwrap_or_else(|| {
         eprintln!("Framebolt: unknown FRAMEBOLT_SKIN {name:?}; expected one of {NAMES:?}");
-        0
+        DEFAULT
     })
 }
 

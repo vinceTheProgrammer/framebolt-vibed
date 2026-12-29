@@ -132,9 +132,18 @@ impl CanvasPanel {
     /// Frame/layer readout and view buttons floating over the canvas.
     fn hud(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext, rect: egui::Rect) {
         let editor = &ctx.shared.editor;
-        let layer = editor.current_layer();
         let painter = ui.painter_at(rect);
 
+        // On a small touch screen the readout would collide with the zoom
+        // buttons, and the top bar already shows the frame.
+        if !(ctx.platform == Platform::Mobile && rect.width() < 560.0) {
+            Self::readout(&painter, editor, rect);
+        }
+        self.view_buttons(ui, ctx, rect);
+    }
+
+    fn readout(painter: &egui::Painter, editor: &framebolt_document::Editor, rect: egui::Rect) {
+        let layer = editor.current_layer();
         let mut info = format!(
             "Frame {} / {}   ·   {}",
             editor.frame + 1,
@@ -153,7 +162,7 @@ impl CanvasPanel {
             Some(s) => {
                 let offset = egui::vec2(12.0, 6.0);
                 let bg = bg.expand2(egui::vec2(7.0, 3.0)).translate(offset);
-                painter.add(s.plate(&painter, bg, skin::State::default(), skin::Role::Hud, 2));
+                painter.add(s.plate(painter, bg, skin::State::default(), skin::Role::Hud, 2));
                 (pos + offset, bg)
             }
             None => (pos, bg),
@@ -162,7 +171,10 @@ impl CanvasPanel {
             painter.rect_filled(bg, 6.0, Color32::from_black_alpha(150));
         }
         painter.galley(pos, galley, Color32::WHITE);
+    }
 
+    /// Zoom and fit buttons in the top-right corner.
+    fn view_buttons(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext, rect: egui::Rect) {
         let button = if ctx.platform == Platform::Mobile { 40.0 } else { 28.0 };
         let inset = if skin::current().is_some() { 18.0 } else { 10.0 };
         let area_pos = rect.right_top() + egui::vec2(-inset, inset.min(12.0));
