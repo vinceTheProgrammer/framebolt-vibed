@@ -27,16 +27,26 @@ const GAP: f32 = 3.0;
 /// Room between a faceplate's edge and the controls on it. Smaller than on
 /// desktop: a phone has no space to spare. Scroll slots sit in this margin.
 pub const INSET: f32 = 9.0;
+/// Extra faceplate above and below the narrow tools panel's content, so its
+/// corner bolts stay clear of the buttons.
+const BOLT_ROOM: f32 = 10.0;
 
 /// Frame for a side or bottom panel: the skin's backdrop, with the faceplate
 /// drawn by [`show_panel`] inside it.
-fn panel_frame() -> Option<egui::Frame> {
+fn panel_frame(id: PanelId) -> Option<egui::Frame> {
     let s = skin::current()?;
-    Some(
-        egui::Frame::NONE
-            .fill(s.palette().bg)
-            .inner_margin(egui::Margin::same((GAP + INSET) as i8)),
-    )
+    let mut margin = egui::Margin::same((GAP + INSET) as i8);
+    if id == PanelId::Tools {
+        margin.top += BOLT_ROOM as i8;
+        margin.bottom += BOLT_ROOM as i8;
+    }
+    Some(egui::Frame::NONE.fill(s.palette().bg).inner_margin(margin))
+}
+
+/// Where a panel's faceplate goes, around its content.
+fn plate_rect(content: egui::Rect, id: PanelId) -> egui::Rect {
+    let plate = content.expand(INSET);
+    if id == PanelId::Tools { plate.expand2(egui::vec2(0.0, BOLT_ROOM)) } else { plate }
 }
 
 fn show_panel(
@@ -48,10 +58,11 @@ fn show_panel(
     location: PanelLocation,
 ) {
     if let Some(panel) = panels.panel_mut(id) {
-        if let Some(s) = skin::current()
-            && id != PanelId::Canvas
-        {
-            s.panel(ui.painter(), ui.max_rect().expand(INSET), id);
+        let skinned = skin::current().filter(|_| id != PanelId::Canvas);
+        skin::clear_panel_texture();
+        if let Some(s) = skinned {
+            let scroll = skin::panel_scroll(ui.ctx(), id);
+            s.panel(ui.painter(), plate_rect(ui.max_rect(), id), id, scroll);
         }
         let mut panel_ctx = PanelContext {
             platform: Platform::Mobile,
@@ -60,6 +71,10 @@ fn show_panel(
             queue,
         };
         panel.ui(ui, &mut panel_ctx);
+        if skinned.is_some() {
+            // The content has scrolled for this frame by now.
+            skin::rescroll_panel(ui.painter(), skin::panel_scroll(ui.ctx(), id));
+        }
     }
 }
 
@@ -98,8 +113,11 @@ pub fn show(
     let extra = if skinned.is_some() { 2.0 * (GAP + INSET) } else { 0.0 };
 
     if shown.left {
-        let mut panel = egui::SidePanel::left("tools_panel").resizable(false).exact_width(BUTTON + 24.0 + extra);
-        if let Some(frame) = panel_frame() {
+        // With a skin the scroll slot sits in the margin, so the content only
+        // needs the buttons (46) plus room for their shadows.
+        let content = if skinned.is_some() { BUTTON + 8.0 } else { BUTTON + 24.0 };
+        let mut panel = egui::SidePanel::left("tools_panel").resizable(false).exact_width(content + extra);
+        if let Some(frame) = panel_frame(PanelId::Tools) {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Tools, shared, queue, PanelLocation::Left));
@@ -110,7 +128,7 @@ pub fn show(
             .resizable(true)
             .default_width((screen.width() * 0.3).clamp(220.0, 300.0))
             .min_width(180.0);
-        if let Some(frame) = panel_frame() {
+        if let Some(frame) = panel_frame(PanelId::Properties) {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right));
@@ -122,7 +140,7 @@ pub fn show(
             .default_height((screen.height() * 0.36).clamp(140.0, 220.0) + extra)
             .min_height(130.0 + extra)
             .max_height(screen.height() * 0.5);
-        if let Some(frame) = panel_frame() {
+        if let Some(frame) = panel_frame(PanelId::Timeline) {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Timeline, shared, queue, PanelLocation::Bottom));

@@ -137,13 +137,13 @@ impl Skin for Rostrum {
         p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0_f32, black(200)));
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId) {
+    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, scroll: Vec2) {
         let r = rect.shrink(1.0);
         let points = round_points(r, 7.0);
         // Bevel, then crackle paint.
         p.add(vgrad(&round_points(rect, 8.0), rgb(0x7C7D79), rgb(0x111211)));
         p.add(vgrad(&points, rgb(0x393A3A), rgb(0x2D2E2E)));
-        p.add(textured(&points, &textures(p).crinkle, Vec2::splat(150.0), white(70)));
+        super::panel_texture(p, points, &textures(p).crinkle, Vec2::splat(150.0), white(70), scroll);
         let i = 11.0;
         let seed = id as u64;
         let mut bolts = vec![pos2(r.right() - i, r.top() + i + 3.0)];
@@ -266,24 +266,11 @@ impl Skin for Rostrum {
     }
 
     fn canvas(&self, p: &Painter, rect: Rect, paper: &[Pos2; 4]) {
-        // The animation stand's bed: matte black, with a peg bar.
+        // The animation stand's bed: matte black.
         p.add(vgrad(&all_corners(rect), rgb(0x1C1D1D), rgb(0x101111)));
         p.add(textured(&all_corners(rect), &textures(p).crinkle, Vec2::splat(200.0), white(26)));
         p.add(outline(all_corners(rect).to_vec(), 3.0, black(200)));
         p.add(glow(Rect::from_points(paper).translate(vec2(0.0, 6.0)), 2.0, black(190), 18.0));
-        let mid = paper[2].lerp(paper[3], 0.5) + vec2(0.0, 17.0);
-        if mid.y + 12.0 < rect.bottom() {
-            let bar = Rect::from_center_size(mid, vec2(250.0, 19.0));
-            p.add(fill(round_points(bar.translate(vec2(0.0, 2.0)), 4.0), black(170)));
-            p.add(vgrad(&round_points(bar, 4.0), rgb(0x8E8F8A), rgb(0x474845)));
-            for dx in [-90.0, 90.0] {
-                let slot = Rect::from_center_size(mid + vec2(dx, 0.0), vec2(26.0, 7.0));
-                p.add(vgrad(&round_points(slot, 2.0), rgb(0xE8E8E2), rgb(0x85867F)));
-                p.add(outline(round_points(slot, 2.0), 1.0, black(140)));
-            }
-            p.circle(mid, 5.0, rgb(0xCFCFC8), Stroke::new(1.0_f32, black(140)));
-            p.circle_filled(mid - vec2(1.0, 1.4), 1.8, Color32::WHITE);
-        }
     }
 
     fn timeline_bg(&self, p: &Painter, rect: Rect, ruler: Rect, headers: Rect) {

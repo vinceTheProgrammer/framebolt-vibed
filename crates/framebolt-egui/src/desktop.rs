@@ -74,9 +74,11 @@ pub fn show(
                 if let egui_dock::Node::Leaf(leaf) = node
                     && let Some(tab) = leaf.tabs.get(leaf.active.0)
                 {
-                    s.panel(ui.painter(), leaf.rect, tab.panel);
+                    // The content draws later, so this is last frame's offset.
+                    s.panel(ui.painter(), leaf.rect, tab.panel, skin::panel_scroll(ctx, tab.panel));
                 }
             }
+            skin::clear_panel_texture();
             let active = dock_state
                 .iter_leaves()
                 .filter_map(|(_, leaf)| leaf.tabs.get(leaf.active.0).map(|t| t.panel))

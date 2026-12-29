@@ -60,6 +60,7 @@ impl Panel for ToolsPanel {
                 });
             });
             widgets::scroll_hints(ui, &out, cue, false);
+            skin::set_panel_scroll(ui.ctx(), PanelId::Tools, out.state.offset);
             return;
         }
 
@@ -94,6 +95,7 @@ impl Panel for ToolsPanel {
             }
         });
         widgets::scroll_hints(ui, &out, cue, false);
+        skin::set_panel_scroll(ui.ctx(), PanelId::Tools, out.state.offset);
     }
 }
 

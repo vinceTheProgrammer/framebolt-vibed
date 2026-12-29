@@ -236,11 +236,16 @@ pub fn bolt(center: Pos2, size: f32, color: Color32) -> Shape {
 
 /// Overlay a repeating texture on a convex polygon.
 pub fn textured(points: &[Pos2], texture: &TextureHandle, tile: Vec2, tint: Color32) -> Shape {
+    textured_scrolled(points, texture, tile, tint, Vec2::ZERO)
+}
+
+/// [`textured`], with the texture moved up and left by `scroll`.
+pub fn textured_scrolled(points: &[Pos2], texture: &TextureHandle, tile: Vec2, tint: Color32, scroll: Vec2) -> Shape {
     let mut mesh = Mesh::with_texture(texture.id());
     for p in points {
         mesh.vertices.push(egui::epaint::Vertex {
             pos: *p,
-            uv: pos2(p.x / tile.x, p.y / tile.y),
+            uv: pos2((p.x + scroll.x) / tile.x, (p.y + scroll.y) / tile.y),
             color: tint,
         });
     }

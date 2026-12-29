@@ -41,6 +41,7 @@ impl Panel for PropertiesPanel {
                 document_section(ui, editor);
             });
         widgets::scroll_hints(ui, &out, cue, false);
+        skin::set_panel_scroll(ui.ctx(), PanelId::Properties, out.state.offset);
     }
 }
 

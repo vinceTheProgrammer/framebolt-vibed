@@ -286,11 +286,13 @@ impl TimelinePanel {
         cells_resp.context_menu(|ui| cell_menu(ui, editor));
 
         if let Some(skin) = skin::current() {
+            if let Some(dragged) = scroll_indicators(ui, cells, content, self.scroll, platform) {
+                self.scroll = dragged.clamp(Vec2::ZERO, max_scroll);
+            }
             let x_of = |f: usize| cells.left() + f as f32 * m.cell_w - self.scroll.x;
             let scroll_y = self.scroll.y;
             let y_of = |row: usize| cells.top() + row as f32 * m.row_h - scroll_y;
             paint_skinned(ui, editor, m, skin, rect, ruler, headers, cells, &x_of, &y_of);
-            scroll_indicators(ui, cells, content, self.scroll, platform);
             self.headers(ui, editor, m, headers, &y_of);
             return;
         }
@@ -620,13 +622,14 @@ fn paint_skinned(
 
 /// The grid scrolls itself, so it draws its own hints: slots in the margin on
 /// a skinned touch layout, otherwise shaded edges where frames or layers are
-/// hidden and thin bars showing where the view is.
-fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, platform: Platform) {
+/// hidden and thin bars showing where the view is. Returns the new scroll
+/// offset while a slot is being dragged.
+fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, platform: Platform) -> Option<Vec2> {
     let cue = widgets::ScrollCue::for_platform(platform);
     if cue == widgets::ScrollCue::Slot {
         // Slots in the faceplate margin, right of and below the grid.
-        widgets::show_scroll_cue(ui.painter(), cells, content, scroll, cue, false);
-        return;
+        let id = ui.id().with("grid_slot");
+        return widgets::show_scroll_cue(ui, id, cells, content, scroll, cue, false);
     }
     let max = (content - cells.size()).max(Vec2::ZERO);
     let painter = ui.painter_at(cells);
@@ -653,6 +656,7 @@ fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, pl
         let bar = Rect::from_min_size(pos2(cells.right() - inset - thickness, y), vec2(thickness, len));
         painter.rect_filled(bar, thickness * 0.5, color);
     }
+    None
 }
 
 fn cell_menu(ui: &mut egui::Ui, editor: &mut Editor) {

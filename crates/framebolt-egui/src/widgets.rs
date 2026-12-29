@@ -258,58 +258,91 @@ impl ScrollCue {
 
 /// Show that a scroll area scrolls (and which way). A horizontal slot goes
 /// in the margin below the content, or above it with `slot_on_top`.
+/// Dragging a slot scrolls the area.
 pub fn scroll_hints<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, cue: ScrollCue, slot_on_top: bool) {
-    let rect = out.inner_rect;
-    show_scroll_cue(ui.painter(), rect, out.content_size, out.state.offset, cue, slot_on_top);
+    let view = out.inner_rect;
+    let id = out.id.with("slot");
+    if let Some(offset) = show_scroll_cue(ui, id, view, out.content_size, out.state.offset, cue, slot_on_top) {
+        let mut state = out.state;
+        state.offset = offset;
+        state.store(ui.ctx(), out.id);
+        ui.ctx().request_repaint();
+    }
 }
 
 /// [`scroll_hints`] for an area that scrolls itself: `view` shows the part of
-/// `content` (a size) starting at `offset`.
+/// `content` (a size) starting at `offset`. Returns the new offset while a
+/// slot is being dragged.
 pub fn show_scroll_cue(
-    painter: &egui::Painter,
+    ui: &Ui,
+    id: egui::Id,
     view: egui::Rect,
     content: Vec2,
     offset: Vec2,
     cue: ScrollCue,
     slot_on_top: bool,
-) {
+) -> Option<Vec2> {
     let max = (content - view.size()).max(Vec2::ZERO);
     match cue {
         ScrollCue::Shadow | ScrollCue::SoftShadow => {
             let more = |off: f32, max: f32| (off > 0.5, off < max - 0.5);
             let (up, down) = more(offset.y, max.y);
             let (left, right) = more(offset.x, max.x);
-            edge_shadows(painter, view, [up, down, left, right], cue == ScrollCue::SoftShadow);
+            edge_shadows(ui.painter(), view, [up, down, left, right], cue == ScrollCue::SoftShadow);
+            None
         }
         ScrollCue::Slot => {
-            let Some(s) = skin::current() else { return };
+            let s = skin::current()?;
             let margin = crate::mobile::INSET;
             let thickness = 5.0;
             // Keep clear of the faceplate's corner bolts.
             let clear = 18.0;
-            let painter = painter.with_clip_rect(view.expand(margin));
-            if max.y > 0.5 {
-                let x = view.right() + margin * 0.5;
-                let track = egui::Rect::from_x_y_ranges(
-                    (x - thickness * 0.5)..=(x + thickness * 0.5),
-                    (view.top() + clear)..=(view.bottom() - clear),
+            // The slot is thin, but a finger needs more than that to grab it.
+            let reach = 8.0;
+            let painter = ui.painter().with_clip_rect(view.expand(margin));
+            let mut new = offset;
+            let mut moved = false;
+            // One slot along `axis` (0 = horizontal, 1 = vertical): the track
+            // runs from `a` to `b` along it, centred on `across`.
+            let mut slot = |axis: usize, a: f32, b: f32, across: f32| {
+                let along = |p: f32, q: f32| if axis == 1 { egui::Rect::from_x_y_ranges((across - q)..=(across + q), p..=p) } else { egui::Rect::from_x_y_ranges(p..=p, (across - q)..=(across + q)) };
+                let track = along(a, thickness * 0.5).union(along(b, thickness * 0.5));
+                let span = b - a;
+                let len = (span * view.size()[axis] / content[axis]).clamp(22.0, span);
+                let travel = (span - len).max(1.0);
+                let resp = ui.interact(
+                    along(a, reach).union(along(b, reach)),
+                    id.with(axis),
+                    egui::Sense::click_and_drag(),
                 );
-                let len = (track.height() * view.height() / content.y).clamp(22.0, track.height());
-                let y = track.top() + (track.height() - len) * (offset.y / max.y).clamp(0.0, 1.0);
-                let handle = egui::Rect::from_min_size(egui::pos2(track.left(), y), egui::vec2(thickness, len));
-                s.scroll_slot(&painter, track, handle, true);
+                let mut off = offset[axis];
+                if let Some(p) = resp.interact_pointer_pos() {
+                    let start = a + travel * (off / max[axis]).clamp(0.0, 1.0);
+                    let grabbed = (start..=start + len).contains(&p[axis]);
+                    if (resp.drag_started() || resp.clicked()) && !grabbed {
+                        // Pressed beside the slider: jump so it sits under the finger.
+                        off = (p[axis] - len * 0.5 - a) / travel * max[axis];
+                    } else if resp.dragged() {
+                        off += resp.drag_delta()[axis] / travel * max[axis];
+                    }
+                    off = off.clamp(0.0, max[axis]);
+                    if off != offset[axis] {
+                        new[axis] = off;
+                        moved = true;
+                    }
+                }
+                let pos = a + travel * (off / max[axis]).clamp(0.0, 1.0);
+                let handle = along(pos, thickness * 0.5).union(along(pos + len, thickness * 0.5));
+                s.scroll_slot(&painter, track, handle, axis == 1);
+            };
+            if max.y > 0.5 {
+                slot(1, view.top() + clear, view.bottom() - clear, view.right() + margin * 0.5);
             }
             if max.x > 0.5 {
                 let y = if slot_on_top { view.top() - margin * 0.5 } else { view.bottom() + margin * 0.5 };
-                let track = egui::Rect::from_x_y_ranges(
-                    (view.left() + clear)..=(view.right() - clear),
-                    (y - thickness * 0.5)..=(y + thickness * 0.5),
-                );
-                let len = (track.width() * view.width() / content.x).clamp(22.0, track.width());
-                let x = track.left() + (track.width() - len) * (offset.x / max.x).clamp(0.0, 1.0);
-                let handle = egui::Rect::from_min_size(egui::pos2(x, track.top()), egui::vec2(len, thickness));
-                s.scroll_slot(&painter, track, handle, false);
+                slot(0, view.left() + clear, view.right() - clear, y);
             }
+            moved.then_some(new)
         }
     }
 }

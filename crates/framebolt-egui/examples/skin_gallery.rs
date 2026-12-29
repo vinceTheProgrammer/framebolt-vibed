@@ -192,7 +192,27 @@ fn main() {
                 }
             });
         harness.run_steps(6);
-        let suffix = format!("{}{}", if touch { "-mobile" } else { "" }, if dialog { "-dialog" } else { "" });
+        // SKIN_GALLERY_SCROLL=X,Y,DY scrolls whatever is under (X, Y) by DY
+        // points first, to show scrolled panels.
+        let scroll = std::env::var("SKIN_GALLERY_SCROLL").ok().and_then(|v| {
+            let n: Vec<f32> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            (n.len() == 3).then(|| (egui::pos2(n[0], n[1]), n[2]))
+        });
+        if let Some((at, dy)) = scroll {
+            harness.event(egui::Event::PointerMoved(at));
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -dy),
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(12);
+        }
+        let suffix = format!(
+            "{}{}{}",
+            if touch { "-mobile" } else { "" },
+            if dialog { "-dialog" } else { "" },
+            if scroll.is_some() { "-scrolled" } else { "" }
+        );
         let path = out.join(format!("{index}-{}{suffix}.png", name.to_lowercase()));
         harness.render().expect("render").save(&path).unwrap();
         println!("{}", path.display());

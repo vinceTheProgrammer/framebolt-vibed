@@ -115,7 +115,10 @@ pub trait Skin: Sync {
     fn backdrop(&self, p: &Painter, rect: Rect);
     /// Menu bar (`top`) and status bar.
     fn bar(&self, p: &Painter, rect: Rect, top: bool);
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId);
+    /// A panel's faceplate. A textured one moves its texture by `scroll`, the
+    /// panel's scroll offset, so the texture moves with the content (see
+    /// [`set_panel_scroll`] and [`rescroll_panel`]).
+    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, scroll: Vec2);
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool);
 
     /// The body of a button, field or readout.
@@ -520,4 +523,62 @@ pub fn heading(ui: &mut Ui, text: &str) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     skin.heading(ui.painter(), rect, text);
     true
+}
+
+fn panel_scroll_id(id: PanelId) -> egui::Id {
+    egui::Id::new(("framebolt_panel_scroll", id as u8))
+}
+
+/// Record how far `id`'s content is scrolled, for its faceplate texture.
+pub fn set_panel_scroll(ctx: &egui::Context, id: PanelId, offset: Vec2) {
+    ctx.data_mut(|d| d.insert_temp(panel_scroll_id(id), offset));
+}
+
+/// How far `id`'s content was scrolled when it last drew.
+pub fn panel_scroll(ctx: &egui::Context, id: PanelId) -> Vec2 {
+    ctx.data(|d| d.get_temp(panel_scroll_id(id))).unwrap_or_default()
+}
+
+/// The texture shape of the panel drawn last: where it was painted and how to
+/// draw it again with another scroll offset.
+struct PanelTexture {
+    shape: egui::layers::ShapeIdx,
+    points: Vec<Pos2>,
+    texture: egui::TextureHandle,
+    tile: Vec2,
+    tint: Color32,
+}
+
+thread_local! {
+    static PANEL_TEXTURE: std::cell::RefCell<Option<PanelTexture>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Paint a panel's texture, scrolled by `scroll`, so [`rescroll_panel`] can
+/// move it once the content has drawn.
+pub(crate) fn panel_texture(
+    p: &Painter,
+    points: Vec<Pos2>,
+    texture: &egui::TextureHandle,
+    tile: Vec2,
+    tint: Color32,
+    scroll: Vec2,
+) {
+    let shape = p.add(draw::textured_scrolled(&points, texture, tile, tint, scroll));
+    PANEL_TEXTURE.with_borrow_mut(|t| {
+        *t = Some(PanelTexture { shape, points, texture: texture.clone(), tile, tint });
+    });
+}
+
+/// Draw the texture of the panel just drawn on `p` again, scrolled by
+/// `scroll`: the content's offset for this frame, known only after it drew.
+pub fn rescroll_panel(p: &Painter, scroll: Vec2) {
+    if let Some(t) = PANEL_TEXTURE.take() {
+        p.set(t.shape, draw::textured_scrolled(&t.points, &t.texture, t.tile, t.tint, scroll));
+    }
+}
+
+/// Forget the last panel texture, so [`rescroll_panel`] cannot touch a shape
+/// from another panel.
+pub fn clear_panel_texture() {
+    PANEL_TEXTURE.set(None);
 }

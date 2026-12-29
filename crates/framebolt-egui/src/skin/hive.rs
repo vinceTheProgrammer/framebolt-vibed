@@ -95,7 +95,7 @@ impl Skin for Hive {
         p.rect_filled(rect, 0.0, C.bg);
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId) {
+    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, _scroll: egui::Vec2) {
         // The top edge runs at tab mid-height so tabs sit astride it.
         let mut r = rect.shrink(1.0);
         r.min.y += 14.0;

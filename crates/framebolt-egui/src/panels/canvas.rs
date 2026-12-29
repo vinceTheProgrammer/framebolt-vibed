@@ -1,4 +1,4 @@
-use egui::{Align2, Color32, RichText, Sense};
+use egui::{Align2, Color32, Sense};
 use egui_phosphor::regular as icon;
 use framebolt_canvas::Camera2D;
 use framebolt_document::glam::Vec2;
@@ -134,8 +134,7 @@ impl CanvasPanel {
         let editor = &ctx.shared.editor;
         let painter = ui.painter_at(rect);
 
-        // On a small touch screen the readout would collide with the zoom
-        // buttons, and the top bar already shows the frame.
+        // On a small touch screen the top bar already shows the frame.
         if !(ctx.platform == Platform::Mobile && rect.width() < 560.0) {
             Self::readout(&painter, editor, rect);
         }
@@ -173,7 +172,7 @@ impl CanvasPanel {
         painter.galley(pos, galley, Color32::WHITE);
     }
 
-    /// Zoom and fit buttons in the top-right corner.
+    /// Reset-view button in the top-right corner.
     fn view_buttons(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext, rect: egui::Rect) {
         let button = if ctx.platform == Platform::Mobile { 40.0 } else { 28.0 };
         let inset = if skin::current().is_some() { 18.0 } else { 10.0 };
@@ -195,26 +194,7 @@ impl CanvasPanel {
                 let shown = frame.show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            let center = Vec2::new(rect.width() * 0.5, rect.height() * 0.5);
-                            let viewport = Vec2::new(rect.width(), rect.height());
-                            if widgets::action_button(ui, icon::MINUS, "Zoom out", button).clicked() {
-                                self.zoom_by(0.8, center, viewport);
-                                self.navigated = true;
-                            }
-                            let zoom = format!("{:.0}%", self.camera.zoom * 100.0);
-                            if ui
-                                .add(egui::Button::new(RichText::new(zoom).monospace()).frame(false))
-                                .on_hover_text("Reset to 100%")
-                                .clicked()
-                            {
-                                self.camera.zoom = 1.0;
-                                self.navigated = true;
-                            }
-                            if widgets::action_button(ui, icon::PLUS, "Zoom in", button).clicked() {
-                                self.zoom_by(1.25, center, viewport);
-                                self.navigated = true;
-                            }
-                            if widgets::action_button(ui, icon::CORNERS_OUT, "Fit to view (0)", button).clicked() {
+                            if widgets::action_button(ui, icon::CORNERS_OUT, "Reset view (0)", button).clicked() {
                                 ctx.shared.fit_request = true;
                             }
                             if self.camera.rotation.abs() > 0.001
@@ -230,16 +210,5 @@ impl CanvasPanel {
                     ui.painter().set(slot, plate);
                 }
             });
-    }
-
-    fn zoom_by(&mut self, factor: f32, pivot: Vec2, viewport: Vec2) {
-        self.camera.apply(
-            framebolt_canvas::CameraCommand {
-                zoom_factor: factor,
-                pivot,
-                ..Default::default()
-            },
-            viewport,
-        );
     }
 }
