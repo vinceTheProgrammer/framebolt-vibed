@@ -1,10 +1,9 @@
-use egui::Vec2;
 use egui_phosphor::regular as icon;
-use framebolt_document::{Rgba, Tool};
+use framebolt_document::Tool;
 
 use crate::{
     panels::{Panel, PanelContext, PanelId, Platform},
-    skin, theme, widgets,
+    skin, widgets,
 };
 
 #[derive(Default)]
@@ -52,19 +51,18 @@ impl Panel for ToolsPanel {
         };
 
         if horizontal {
-            egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
+            let out = egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for tool in Tool::ALL {
                         show_tool(ui, editor, tool);
                     }
-                    skin::separator(ui);
-                    color_pair(ui, &mut editor.stroke_color, &mut editor.fill_color, button);
                 });
             });
+            widgets::scroll_hints(ui, &out);
             return;
         }
 
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let out = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             let columns = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, 5);
             let spacing = ui.spacing().item_spacing;
@@ -93,50 +91,8 @@ impl Panel for ToolsPanel {
             if skin::current().is_some() {
                 ui.spacing_mut().item_spacing = spacing;
             }
-
-            ui.add_space(8.0);
-            skin::separator(ui);
-            if columns >= 3 {
-                theme::section_heading(ui, "Colour");
-            }
-            color_pair(ui, &mut editor.stroke_color, &mut editor.fill_color, button);
-
-            if columns >= 2 {
-                ui.add_space(4.0);
-                tool_size_slider(ui, editor);
-            }
         });
-    }
-}
-
-/// Overlapping stroke (front) and fill (back) swatches, plus a swap button.
-pub fn color_pair(ui: &mut egui::Ui, stroke: &mut Rgba, fill: &mut Rgba, size: f32) {
-    let swatch = Vec2::splat(size * 0.8);
-    // Stack the swatches in narrow strips (the mobile tool bar).
-    let narrow = ui.available_width() < swatch.x * 2.0 + 8.0;
-    let swatches = |ui: &mut egui::Ui| {
-        ui.spacing_mut().item_spacing = egui::Vec2::splat(if skin::current().is_some() { 5.0 } else { 2.0 });
-        widgets::color_picker_swatch(ui, stroke, swatch, "Stroke colour");
-        widgets::color_picker_swatch(ui, fill, swatch, "Fill colour");
-    };
-    if narrow {
-        ui.vertical_centered(swatches);
-    } else {
-        ui.horizontal(swatches);
-    }
-    let label = if narrow {
-        icon::ARROWS_LEFT_RIGHT.to_string()
-    } else {
-        format!("{}  Swap", icon::ARROWS_LEFT_RIGHT)
-    };
-    let swap = |ui: &mut egui::Ui| {
-        skin::small_button(ui, label)
-            .on_hover_text("Swap stroke and fill colours")
-            .clicked()
-    };
-    let clicked = if narrow { ui.vertical_centered(swap).inner } else { swap(ui) };
-    if clicked {
-        std::mem::swap(stroke, fill);
+        widgets::scroll_hints(ui, &out);
     }
 }
 

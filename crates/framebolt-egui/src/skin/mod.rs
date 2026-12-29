@@ -309,6 +309,7 @@ pub fn apply(ctx: &egui::Context, skin: &dyn Skin) {
         style.spacing.interact_size.y = 25.0;
         style.spacing.slider_width = 82.0;
         style.spacing.icon_width = 17.0;
+        style.spacing.scroll = crate::theme::desktop_scroll();
 
         let body = |s| FontId::new(s, FontFamily::Proportional);
         style.text_styles.insert(TextStyle::Body, body(f.body_size));

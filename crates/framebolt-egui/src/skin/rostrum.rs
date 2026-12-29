@@ -1,10 +1,9 @@
 //! Rostrum: named after the rostrum camera, the machine animation was shot on.
 //!
 //! Crackle-painted steel faceplates held by hex bolts, sprung keycaps, a
-//! mechanical frame counter, embossed label tape, and a timeline that is
-//! literally a strip of film.
+//! mechanical frame counter, embossed label tape and a steel-rule timeline.
 
-use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 use super::{Exposure, Fonts, Metrics, Palette, Role, Skin, State, display_font, draw::*};
 use crate::panels::PanelId;
@@ -307,29 +306,19 @@ impl Skin for Rostrum {
     }
 
     fn exposure(&self, p: &Painter, e: &Exposure) {
-        let r = e.rect.shrink2(vec2(0.5, 2.0));
+        // The classic shapes, for quick reading: a bar per exposure and a dot
+        // on the keyframe (hollow when its drawing is empty).
         let dim = if e.hidden { 0.4 } else { 1.0 };
-        let stock = if e.current { rgb(0x4A2A14) } else { rgb(0x2E2C2A) };
-        p.rect_filled(r, CornerRadius::same(2), stock.gamma_multiply(dim));
-        // Sprocket holes, two per frame.
-        let pitch = e.cell_w * 0.5;
-        let mut x = e.rect.left() + pitch * 0.5;
-        while x < e.rect.right() {
-            for y in [r.top() + 4.0, r.bottom() - 4.0] {
-                let hole = Rect::from_center_size(pos2(x, y), vec2(4.6, 3.6));
-                p.rect_filled(hole, 1.0, rgb(0x0B0B0B));
-            }
-            x += pitch;
-        }
-        // The picture area.
-        let gate = Rect::from_min_max(pos2(r.left() + 2.0, r.top() + 8.0), pos2(r.right() - 2.0, r.bottom() - 8.0));
-        let (top, bottom) = if e.current { (rgb(0xFFAE55), rgb(0xD9701F)) } else { (rgb(0x8F8C84), rgb(0x67655F)) };
-        let key = Rect::from_min_max(gate.min, pos2((e.rect.left() + e.cell_w - 2.0).min(gate.right()), gate.bottom()));
-        p.add(vgrad(&all_corners(gate), mix(top, stock, 0.62).gamma_multiply(dim), mix(bottom, stock, 0.62).gamma_multiply(dim)));
+        let bar = Rect::from_min_max(e.rect.min + vec2(1.0, 5.0), e.rect.max - vec2(1.0, 5.0));
+        let (top, bottom) = if e.current { (rgb(0x8E4C1C), rgb(0x733C14)) } else { (rgb(0x585955), rgb(0x464744)) };
+        p.add(vgrad(&round_points(bar, 4.0), top.gamma_multiply(dim), bottom.gamma_multiply(dim)));
+        let c = pos2(e.rect.left() + e.cell_w * 0.5, e.rect.center().y);
+        let r = (e.cell_w.min(e.rect.height()) * 0.28).max(3.0);
+        let marker = if e.current { C.accent } else { rgb(0xD8D5CC) }.gamma_multiply(dim);
         if e.empty {
-            p.add(outline(all_corners(key.shrink(0.8)).to_vec(), 1.6, top.gamma_multiply(dim)));
+            p.circle_stroke(c, r, Stroke::new(1.5_f32, marker));
         } else {
-            p.add(vgrad(&all_corners(key), top.gamma_multiply(dim), bottom.gamma_multiply(dim)));
+            p.circle_filled(c, r, marker);
         }
     }
 

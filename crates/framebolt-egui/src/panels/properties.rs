@@ -22,7 +22,7 @@ impl Panel for PropertiesPanel {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
         let editor = &mut ctx.shared.editor;
-        egui::ScrollArea::vertical()
+        let out = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(4.0);
@@ -38,6 +38,7 @@ impl Panel for PropertiesPanel {
                 skin::separator(ui);
                 document_section(ui, editor);
             });
+        widgets::scroll_hints(ui, &out);
     }
 }
 

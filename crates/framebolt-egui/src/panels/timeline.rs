@@ -204,10 +204,12 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
         }
     };
 
-    egui::ScrollArea::horizontal()
+    // No bar (it would cost a row of height); the shaded edges show there is more.
+    let out = egui::ScrollArea::horizontal()
         .id_salt("timeline_toolbar")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(ui, |ui| ui.horizontal(contents));
+    widgets::scroll_hints(ui, &out);
 }
 
 impl TimelinePanel {
@@ -286,6 +288,7 @@ impl TimelinePanel {
             let scroll_y = self.scroll.y;
             let y_of = |row: usize| cells.top() + row as f32 * m.row_h - scroll_y;
             paint_skinned(ui, editor, m, skin, rect, ruler, headers, cells, &x_of, &y_of);
+            scroll_indicators(ui, cells, content, self.scroll, platform);
             self.headers(ui, editor, m, headers, &y_of);
             return;
         }
@@ -411,6 +414,8 @@ impl TimelinePanel {
                 Color32::BLACK,
             );
         }
+
+        scroll_indicators(ui, cells, content, scroll, platform);
 
         // Layer headers.
         self.headers(ui, editor, m, headers, &y_of);
@@ -608,6 +613,35 @@ fn paint_skinned(
     if let Some(row) = cursor_row {
         let cell = Rect::from_min_size(pos2(x_of(editor.frame), y_of(row)), vec2(m.cell_w, m.row_h));
         skin.cell_cursor(&cell_painter, cell);
+    }
+}
+
+/// The grid scrolls itself, so it draws its own hints: shaded edges where
+/// frames or layers are hidden, and thin bars showing where the view is.
+fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, platform: Platform) {
+    let max = (content - cells.size()).max(Vec2::ZERO);
+    let painter = ui.painter_at(cells);
+    widgets::edge_shadows(
+        &painter,
+        cells,
+        [scroll.y > 0.5, scroll.y < max.y - 0.5, scroll.x > 0.5, scroll.x < max.x - 0.5],
+    );
+    let thickness = if platform == Platform::Mobile { 3.0 } else { 4.0 };
+    let color = skin::current().map_or(Color32::from_gray(150), |s| s.palette().weak).gamma_multiply(0.8);
+    let inset = 2.0;
+    if max.x > 0.5 {
+        let track = cells.x_range().shrink(inset);
+        let len = (track.span() * cells.width() / content.x).max(24.0);
+        let x = track.min + (track.span() - len) * (scroll.x / max.x);
+        let bar = Rect::from_min_size(pos2(x, cells.bottom() - inset - thickness), vec2(len, thickness));
+        painter.rect_filled(bar, thickness * 0.5, color);
+    }
+    if max.y > 0.5 {
+        let track = cells.y_range().shrink(inset);
+        let len = (track.span() * cells.height() / content.y).max(24.0);
+        let y = track.min + (track.span() - len) * (scroll.y / max.y);
+        let bar = Rect::from_min_size(pos2(cells.right() - inset - thickness, y), vec2(thickness, len));
+        painter.rect_filled(bar, thickness * 0.5, color);
     }
 }
 

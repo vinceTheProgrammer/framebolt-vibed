@@ -2,7 +2,7 @@
 //! with one warm accent colour.
 
 use crate::skin;
-use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
+use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals, style::ScrollStyle};
 
 pub const ACCENT: Color32 = Color32::from_rgb(255, 176, 46);
 pub const ACCENT_DIM: Color32 = Color32::from_rgb(120, 84, 26);
@@ -64,6 +64,7 @@ pub fn apply(ctx: &egui::Context, skin: Option<&dyn skin::Skin>) {
         style.spacing.window_margin = egui::Margin::same(12);
         style.spacing.menu_margin = egui::Margin::same(6);
         style.spacing.interact_size.y = 24.0;
+        style.spacing.scroll = desktop_scroll();
 
         style.text_styles.insert(TextStyle::Body, FontId::new(13.5, FontFamily::Proportional));
         style.text_styles.insert(TextStyle::Button, FontId::new(13.5, FontFamily::Proportional));
@@ -72,9 +73,43 @@ pub fn apply(ctx: &egui::Context, skin: Option<&dyn skin::Skin>) {
     });
 }
 
+/// Scroll bars for mouse use: always visible when there is more to see,
+/// instead of egui's default of showing the handle only on hover.
+pub fn desktop_scroll() -> ScrollStyle {
+    ScrollStyle {
+        bar_width: 8.0,
+        dormant_background_opacity: 0.15,
+        dormant_handle_opacity: 0.55,
+        ..ScrollStyle::solid()
+    }
+}
+
+/// Scroll bars for touch screens: a thin line drawn over the content, taking
+/// no room of its own. Content is scrolled by dragging it, so the bar only has
+/// to show that there is more and where you are.
+pub fn touch_scroll() -> ScrollStyle {
+    ScrollStyle {
+        floating: true,
+        bar_width: 6.0,
+        floating_width: 3.0,
+        floating_allocated_width: 0.0,
+        handle_min_length: 24.0,
+        bar_inner_margin: 2.0,
+        bar_outer_margin: 1.0,
+        foreground_color: false,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.2,
+        dormant_handle_opacity: 0.7,
+        active_handle_opacity: 0.85,
+        interact_handle_opacity: 1.0,
+    }
+}
+
 /// Bigger hit targets for touch screens.
 pub fn apply_touch_spacing(ctx: &egui::Context) {
     ctx.all_styles_mut(|style| {
+        style.spacing.scroll = touch_scroll();
         style.spacing.interact_size.y = 36.0;
         style.spacing.button_padding = egui::vec2(10.0, 8.0);
         style.spacing.item_spacing = egui::vec2(8.0, 8.0);

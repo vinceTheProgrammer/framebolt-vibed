@@ -224,3 +224,49 @@ pub fn honeycomb(ui: &mut Ui, count: usize, size: f32, gap: f32, max_columns: us
         })
         .collect()
 }
+
+/// Shade the edges of a scroll area where more content is hidden, so it is
+/// clear that it scrolls (and which way).
+pub fn scroll_hints<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
+    let rect = out.inner_rect;
+    let offset = out.state.offset;
+    let max = (out.content_size - rect.size()).max(Vec2::ZERO);
+    let more = |off: f32, max: f32| (off > 0.5, off < max - 0.5);
+    let (up, down) = more(offset.y, max.y);
+    let (left, right) = more(offset.x, max.x);
+    edge_shadows(ui.painter(), rect, [up, down, left, right]);
+}
+
+/// A shadow inside `rect` along each edge flagged in `[top, bottom, left, right]`.
+pub fn edge_shadows(painter: &egui::Painter, rect: egui::Rect, edges: [bool; 4]) {
+    let dark = Color32::from_black_alpha(200);
+    let clear = Color32::TRANSPARENT;
+    let depth = 28.0_f32.min(rect.height() * 0.3).min(rect.width() * 0.3);
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let [top, bottom, left, right] = edges;
+    // (band, colour at its min corner side, whether the gradient runs vertically)
+    let bands = [
+        (top, egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + depth)), true, true),
+        (bottom, egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - depth), rect.max), true, false),
+        (left, egui::Rect::from_min_max(rect.min, egui::pos2(rect.left() + depth, rect.bottom())), false, true),
+        (right, egui::Rect::from_min_max(egui::pos2(rect.right() - depth, rect.top()), rect.max), false, false),
+    ];
+    for (shown, band, vertical, dark_at_min) in bands {
+        if !shown {
+            continue;
+        }
+        let (a, b) = if dark_at_min { (dark, clear) } else { (clear, dark) };
+        // Corners: left_top, right_top, right_bottom, left_bottom.
+        let colors = if vertical { [a, a, b, b] } else { [a, b, b, a] };
+        let mut mesh = egui::Mesh::default();
+        for (pos, color) in [band.left_top(), band.right_top(), band.right_bottom(), band.left_bottom()]
+            .into_iter()
+            .zip(colors)
+        {
+            mesh.colored_vertex(pos, color);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(mesh);
+    }
+}
