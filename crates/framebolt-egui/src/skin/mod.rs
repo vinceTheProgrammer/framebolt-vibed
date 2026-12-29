@@ -177,6 +177,15 @@ pub trait Skin: Sync {
     fn cell_cursor(&self, p: &Painter, cell: Rect);
     fn playhead(&self, p: &Painter, x: f32, ruler: Rect, bottom: f32, frame: usize);
     fn layer_header(&self, p: &Painter, rect: Rect, current: bool);
+    /// Scroll position on the touch layout, drawn in the margin beside a
+    /// scrolling panel: a groove (`track`) and the part in view (`handle`).
+    fn scroll_slot(&self, p: &Painter, track: Rect, handle: Rect, vertical: bool) {
+        let _ = vertical;
+        let c = self.palette();
+        let r = track.width().min(track.height()) * 0.5;
+        p.rect_filled(track, r, c.bg);
+        p.rect_filled(handle, r, c.weak);
+    }
     /// Frame counter in the transport. Return false to use a plain label.
     fn counter(&self, _ui: &mut Ui, _frame: usize, _total: usize) -> bool {
         false

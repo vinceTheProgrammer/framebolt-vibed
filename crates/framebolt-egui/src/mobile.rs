@@ -25,8 +25,8 @@ const BUTTON: f32 = 44.0;
 /// Room between the screen edge or a neighbouring panel and a skin's faceplate.
 const GAP: f32 = 3.0;
 /// Room between a faceplate's edge and the controls on it. Smaller than on
-/// desktop: a phone has no space to spare.
-const INSET: f32 = 9.0;
+/// desktop: a phone has no space to spare. Scroll slots sit in this margin.
+pub const INSET: f32 = 9.0;
 
 /// Frame for a side or bottom panel: the skin's backdrop, with the faceplate
 /// drawn by [`show_panel`] inside it.

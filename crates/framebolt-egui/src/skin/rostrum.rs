@@ -322,6 +322,26 @@ impl Skin for Rostrum {
         }
     }
 
+    fn scroll_slot(&self, p: &Painter, track: Rect, handle: Rect, vertical: bool) {
+        // A slot milled through the plate, with a steel slider riding in it.
+        let r = track.width().min(track.height()) * 0.5;
+        p.add(well(track, r, rgb(0x121212)));
+        let cap = handle.expand(1.0);
+        let cr = cap.width().min(cap.height()) * 0.5;
+        p.add(fill(round_points(cap.translate(vec2(0.0, 1.2)), cr), black(150)));
+        p.add(vgrad(&round_points(cap, cr), rgb(0xA9AAA4), rgb(0x5A5B57)));
+        // Grip lines across the middle of the slider.
+        let c = cap.center();
+        for k in [-2.5_f32, 0.0, 2.5] {
+            let (a, b) = if vertical {
+                (pos2(cap.left() + 1.5, c.y + k), pos2(cap.right() - 1.5, c.y + k))
+            } else {
+                (pos2(c.x + k, cap.top() + 1.5), pos2(c.x + k, cap.bottom() - 1.5))
+            };
+            p.line_segment([a, b], Stroke::new(1.0_f32, black(110)));
+        }
+    }
+
     fn cell_cursor(&self, p: &Painter, cell: Rect) {
         p.add(outline(round_points(cell.shrink2(vec2(0.0, 1.0)), 2.0), 2.0, Color32::WHITE));
     }

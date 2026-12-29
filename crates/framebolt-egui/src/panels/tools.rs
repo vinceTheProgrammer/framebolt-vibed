@@ -35,6 +35,7 @@ impl Panel for ToolsPanel {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
         let touch = ctx.platform == Platform::Mobile;
+        let cue = widgets::ScrollCue::for_platform(ctx.platform);
         let style = skin::current().map(|s| s.metrics());
         let button = if touch { 46.0 } else { style.map_or(36.0, |m| m.tool) };
         let gap = style.map_or(4.0, |m| m.tool_gap);
@@ -51,18 +52,18 @@ impl Panel for ToolsPanel {
         };
 
         if horizontal {
-            let out = egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
+            let out = cue.configure(egui::ScrollArea::horizontal()).auto_shrink([false, true]).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for tool in Tool::ALL {
                         show_tool(ui, editor, tool);
                     }
                 });
             });
-            widgets::scroll_hints(ui, &out, touch);
+            widgets::scroll_hints(ui, &out, cue, false);
             return;
         }
 
-        let out = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let out = cue.configure(egui::ScrollArea::vertical()).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             let columns = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, 5);
             let spacing = ui.spacing().item_spacing;
@@ -92,7 +93,7 @@ impl Panel for ToolsPanel {
                 ui.spacing_mut().item_spacing = spacing;
             }
         });
-        widgets::scroll_hints(ui, &out, touch);
+        widgets::scroll_hints(ui, &out, cue, false);
     }
 }
 

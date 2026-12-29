@@ -225,17 +225,93 @@ pub fn honeycomb(ui: &mut Ui, count: usize, size: f32, gap: f32, max_columns: us
         .collect()
 }
 
-/// Shade the edges of a scroll area where more content is hidden, so it is
-/// clear that it scrolls (and which way). `soft` is for the touch layout, see
-/// [`edge_shadows`].
-pub fn scroll_hints<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, soft: bool) {
+/// How a scrolling area shows that it scrolls.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScrollCue {
+    /// Shaded edges where content is hidden (desktop).
+    Shadow,
+    /// Softer shaded edges, for touch panels without a skin.
+    SoftShadow,
+    /// A slot with a slider in the margin beside the panel's content (touch
+    /// panels with a skin, which draw that margin as part of their faceplate).
+    Slot,
+}
+
+impl ScrollCue {
+    pub fn for_platform(platform: crate::panels::Platform) -> ScrollCue {
+        match platform {
+            crate::panels::Platform::Desktop => ScrollCue::Shadow,
+            crate::panels::Platform::Mobile if skin::current().is_some() => ScrollCue::Slot,
+            crate::panels::Platform::Mobile => ScrollCue::SoftShadow,
+        }
+    }
+
+    /// A slot replaces the scroll area's own bar.
+    pub fn configure(self, area: egui::ScrollArea) -> egui::ScrollArea {
+        if self == ScrollCue::Slot {
+            area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        } else {
+            area
+        }
+    }
+}
+
+/// Show that a scroll area scrolls (and which way). A horizontal slot goes
+/// in the margin below the content, or above it with `slot_on_top`.
+pub fn scroll_hints<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, cue: ScrollCue, slot_on_top: bool) {
     let rect = out.inner_rect;
-    let offset = out.state.offset;
-    let max = (out.content_size - rect.size()).max(Vec2::ZERO);
-    let more = |off: f32, max: f32| (off > 0.5, off < max - 0.5);
-    let (up, down) = more(offset.y, max.y);
-    let (left, right) = more(offset.x, max.x);
-    edge_shadows(ui.painter(), rect, [up, down, left, right], soft);
+    show_scroll_cue(ui.painter(), rect, out.content_size, out.state.offset, cue, slot_on_top);
+}
+
+/// [`scroll_hints`] for an area that scrolls itself: `view` shows the part of
+/// `content` (a size) starting at `offset`.
+pub fn show_scroll_cue(
+    painter: &egui::Painter,
+    view: egui::Rect,
+    content: Vec2,
+    offset: Vec2,
+    cue: ScrollCue,
+    slot_on_top: bool,
+) {
+    let max = (content - view.size()).max(Vec2::ZERO);
+    match cue {
+        ScrollCue::Shadow | ScrollCue::SoftShadow => {
+            let more = |off: f32, max: f32| (off > 0.5, off < max - 0.5);
+            let (up, down) = more(offset.y, max.y);
+            let (left, right) = more(offset.x, max.x);
+            edge_shadows(painter, view, [up, down, left, right], cue == ScrollCue::SoftShadow);
+        }
+        ScrollCue::Slot => {
+            let Some(s) = skin::current() else { return };
+            let margin = crate::mobile::INSET;
+            let thickness = 5.0;
+            // Keep clear of the faceplate's corner bolts.
+            let clear = 18.0;
+            let painter = painter.with_clip_rect(view.expand(margin));
+            if max.y > 0.5 {
+                let x = view.right() + margin * 0.5;
+                let track = egui::Rect::from_x_y_ranges(
+                    (x - thickness * 0.5)..=(x + thickness * 0.5),
+                    (view.top() + clear)..=(view.bottom() - clear),
+                );
+                let len = (track.height() * view.height() / content.y).clamp(22.0, track.height());
+                let y = track.top() + (track.height() - len) * (offset.y / max.y).clamp(0.0, 1.0);
+                let handle = egui::Rect::from_min_size(egui::pos2(track.left(), y), egui::vec2(thickness, len));
+                s.scroll_slot(&painter, track, handle, true);
+            }
+            if max.x > 0.5 {
+                let y = if slot_on_top { view.top() - margin * 0.5 } else { view.bottom() + margin * 0.5 };
+                let track = egui::Rect::from_x_y_ranges(
+                    (view.left() + clear)..=(view.right() - clear),
+                    (y - thickness * 0.5)..=(y + thickness * 0.5),
+                );
+                let len = (track.width() * view.width() / content.x).clamp(22.0, track.width());
+                let x = track.left() + (track.width() - len) * (offset.x / max.x).clamp(0.0, 1.0);
+                let handle = egui::Rect::from_min_size(egui::pos2(x, track.top()), egui::vec2(len, thickness));
+                s.scroll_slot(&painter, track, handle, false);
+            }
+        }
+    }
 }
 
 /// A shadow inside `rect` along each edge flagged in `[top, bottom, left, right]`.

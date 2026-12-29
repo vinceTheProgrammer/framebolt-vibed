@@ -204,12 +204,14 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
         }
     };
 
-    // No bar (it would cost a row of height); the shaded edges show there is more.
+    // No bar (it would cost a row of height); the scroll cue shows there is
+    // more. Its slot goes in the margin above, as the grid is below.
+    let cue = widgets::ScrollCue::for_platform(platform);
     let out = egui::ScrollArea::horizontal()
         .id_salt("timeline_toolbar")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(ui, |ui| ui.horizontal(contents));
-    widgets::scroll_hints(ui, &out, platform == Platform::Mobile);
+    widgets::scroll_hints(ui, &out, cue, true);
 }
 
 impl TimelinePanel {
@@ -616,9 +618,16 @@ fn paint_skinned(
     }
 }
 
-/// The grid scrolls itself, so it draws its own hints: shaded edges where
-/// frames or layers are hidden, and thin bars showing where the view is.
+/// The grid scrolls itself, so it draws its own hints: slots in the margin on
+/// a skinned touch layout, otherwise shaded edges where frames or layers are
+/// hidden and thin bars showing where the view is.
 fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, platform: Platform) {
+    let cue = widgets::ScrollCue::for_platform(platform);
+    if cue == widgets::ScrollCue::Slot {
+        // Slots in the faceplate margin, right of and below the grid.
+        widgets::show_scroll_cue(ui.painter(), cells, content, scroll, cue, false);
+        return;
+    }
     let max = (content - cells.size()).max(Vec2::ZERO);
     let painter = ui.painter_at(cells);
     widgets::edge_shadows(
