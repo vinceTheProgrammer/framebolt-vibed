@@ -228,21 +228,18 @@ pub fn honeycomb(ui: &mut Ui, count: usize, size: f32, gap: f32, max_columns: us
 /// How a scrolling area shows that it scrolls.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScrollCue {
-    /// Shaded edges where content is hidden (desktop).
-    Shadow,
-    /// Softer shaded edges, for touch panels without a skin.
-    SoftShadow,
-    /// A slot with a slider in the margin beside the panel's content (touch
-    /// panels with a skin, which draw that margin as part of their faceplate).
+    /// The scroll area's own bar.
+    Bar,
+    /// A slot with a slider in the frame beside the panel's content (touch
+    /// panels with a skin, which draw that frame as part of their faceplate).
     Slot,
 }
 
 impl ScrollCue {
     pub fn for_platform(platform: crate::panels::Platform) -> ScrollCue {
         match platform {
-            crate::panels::Platform::Desktop => ScrollCue::Shadow,
             crate::panels::Platform::Mobile if skin::current().is_some() => ScrollCue::Slot,
-            crate::panels::Platform::Mobile => ScrollCue::SoftShadow,
+            _ => ScrollCue::Bar,
         }
     }
 
@@ -284,19 +281,15 @@ pub fn show_scroll_cue(
 ) -> Option<Vec2> {
     let max = (content - view.size()).max(Vec2::ZERO);
     match cue {
-        ScrollCue::Shadow | ScrollCue::SoftShadow => {
-            let more = |off: f32, max: f32| (off > 0.5, off < max - 0.5);
-            let (up, down) = more(offset.y, max.y);
-            let (left, right) = more(offset.x, max.x);
-            edge_shadows(ui.painter(), view, [up, down, left, right], cue == ScrollCue::SoftShadow);
-            None
-        }
+        ScrollCue::Bar => None,
         ScrollCue::Slot => {
             let s = skin::current()?;
             let margin = crate::mobile::INSET;
+            // Down the middle of the faceplate's frame, between plate and edge.
+            let mid = crate::mobile::PLATE_PAD + (margin - crate::mobile::PLATE_PAD) * 0.5;
             let thickness = 5.0;
-            // Keep clear of the faceplate's corner bolts.
-            let clear = 18.0;
+            // Keep clear of the frame's corner bolts.
+            let clear = 4.0;
             // The slot is thin, but a finger needs more than that to grab it.
             let reach = 8.0;
             let painter = ui.painter().with_clip_rect(view.expand(margin));
@@ -336,10 +329,10 @@ pub fn show_scroll_cue(
                 s.scroll_slot(&painter, track, handle, axis == 1);
             };
             if max.y > 0.5 {
-                slot(1, view.top() + clear, view.bottom() - clear, view.right() + margin * 0.5);
+                slot(1, view.top() + clear, view.bottom() - clear, view.right() + mid);
             }
             if max.x > 0.5 {
-                let y = if slot_on_top { view.top() - margin * 0.5 } else { view.bottom() + margin * 0.5 };
+                let y = if slot_on_top { view.top() - mid } else { view.bottom() + mid };
                 slot(0, view.left() + clear, view.right() - clear, y);
             }
             moved.then_some(new)
@@ -347,56 +340,3 @@ pub fn show_scroll_cue(
     }
 }
 
-/// A shadow inside `rect` along each edge flagged in `[top, bottom, left, right]`.
-///
-/// Hard shadows stop at `rect`, which suits the desktop, where the content
-/// runs nearly to the edge of its panel. Soft ones (the touch layout, where
-/// panels keep a margin around their content) taper off at both ends and fade
-/// out a little past the edge, so they never show as a box.
-pub fn edge_shadows(painter: &egui::Painter, rect: egui::Rect, edges: [bool; 4], soft: bool) {
-    let peak: f32 = if soft { 170.0 } else { 200.0 };
-    let depth = 28.0_f32.min(rect.height() * 0.3).min(rect.width() * 0.3);
-    let outside = if soft { 7.0 } else { 0.0 };
-    let painter = if soft {
-        painter.clone()
-    } else {
-        painter.with_clip_rect(rect.intersect(painter.clip_rect()))
-    };
-    let [top, bottom, left, right] = edges;
-    // Each edge as (start, end, inward normal).
-    let sides = [
-        (top, rect.left_top(), rect.right_top(), Vec2::Y),
-        (bottom, rect.left_bottom(), rect.right_bottom(), -Vec2::Y),
-        (left, rect.left_top(), rect.left_bottom(), Vec2::X),
-        (right, rect.right_top(), rect.right_bottom(), -Vec2::X),
-    ];
-    for (shown, start, end, inward) in sides {
-        if !shown {
-            continue;
-        }
-        let length = (end - start).length();
-        let along = (end - start) / length;
-        let taper = if soft { (length * 0.3).min(36.0) } else { 0.0 };
-        // Strength along the edge, and across it (outside the edge, at the edge,
-        // `depth` inside it).
-        let stops = [(0.0, 0.0), (taper, 1.0), (length - taper, 1.0), (length, 0.0)];
-        let across = [(-outside, 0.0), (0.0, 1.0), (depth, 0.0)];
-        let mut mesh = egui::Mesh::default();
-        for &(t, a) in &stops {
-            for &(d, b) in &across {
-                let strength = if soft { a * b } else { b };
-                let alpha = (peak * strength).round() as u8;
-                mesh.colored_vertex(start + along * t + inward * d, Color32::from_black_alpha(alpha));
-            }
-        }
-        let n = across.len() as u32;
-        for i in 0..stops.len() as u32 - 1 {
-            for j in 0..n - 1 {
-                let k = i * n + j;
-                mesh.add_triangle(k, k + 1, k + n + 1);
-                mesh.add_triangle(k, k + n + 1, k + n);
-            }
-        }
-        painter.add(mesh);
-    }
-}

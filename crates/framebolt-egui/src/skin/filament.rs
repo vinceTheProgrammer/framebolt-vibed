@@ -91,7 +91,7 @@ impl Skin for Filament {
         p.rect_filled(rect, 0.0, C.bg);
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, _scroll: egui::Vec2) {
+    fn panel(&self, p: &Painter, rect: Rect, _inner: Rect, id: PanelId, _scroll: egui::Vec2) {
         if id == PanelId::Canvas {
             return;
         }

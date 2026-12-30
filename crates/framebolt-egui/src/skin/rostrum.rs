@@ -137,22 +137,36 @@ impl Skin for Rostrum {
         p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0_f32, black(200)));
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, scroll: Vec2) {
-        let r = rect.shrink(1.0);
-        let points = round_points(r, 7.0);
-        // Bevel, then crackle paint.
+    fn panel(&self, p: &Painter, rect: Rect, inner: Rect, id: PanelId, scroll: Vec2) {
+        // A fixed gunmetal frame holds the bolts; the content sits on a
+        // recessed plate of crackle paint that scrolls with it.
         p.add(vgrad(&round_points(rect, 8.0), rgb(0x7C7D79), rgb(0x111211)));
-        p.add(vgrad(&points, rgb(0x393A3A), rgb(0x2D2E2E)));
-        super::panel_texture(p, points, &textures(p).crinkle, Vec2::splat(150.0), white(70), scroll);
-        let i = 11.0;
+        let face = round_points(rect.shrink(1.0), 7.0);
+        p.add(vgrad(&face, rgb(0x4B4C49), rgb(0x333432)));
+        p.add(textured(&face, &textures(p).grain, Vec2::splat(190.0), white(16)));
+        p.add(vgrad(&round_points(inner.expand(1.5), 5.5), black(210), white(40)));
+        let plate = round_points(inner, 4.0);
+        p.add(vgrad(&plate, rgb(0x393A3A), rgb(0x2D2E2E)));
+        super::panel_texture(p, plate, &textures(p).crinkle, Vec2::splat(150.0), white(70), scroll);
+
         let seed = id as u64;
-        let mut bolts = vec![pos2(r.right() - i, r.top() + i + 3.0)];
-        if id == PanelId::Tools {
-            bolts.push(pos2(r.right() - i, r.bottom() - i));
-            bolts.push(pos2(r.left() + i, r.bottom() - i));
-        }
-        for (k, c) in bolts.into_iter().enumerate() {
-            hex_bolt(p, c, 5.0, rnd(seed, k as u64) * 1.05);
+        let (left, right) = (inner.left() - rect.left(), rect.right() - inner.right());
+        let (top, bottom) = (inner.top() - rect.top(), rect.bottom() - inner.bottom());
+        let bolts = if top > 20.0 {
+            // Desktop: one bolt in the tab strip, clear of the label tape.
+            vec![(pos2(rect.right() - 12.0, rect.top() + 15.0), 5.0)]
+        } else {
+            // Touch layout: a bolt in each corner of the frame.
+            let r = (left.min(right).min(top).min(bottom) * 0.5 - 2.4).clamp(2.2, 5.0);
+            vec![
+                (pos2(rect.left() + left * 0.5, rect.top() + top * 0.5), r),
+                (pos2(rect.right() - right * 0.5, rect.top() + top * 0.5), r),
+                (pos2(rect.left() + left * 0.5, rect.bottom() - bottom * 0.5), r),
+                (pos2(rect.right() - right * 0.5, rect.bottom() - bottom * 0.5), r),
+            ]
+        };
+        for (k, (c, r)) in bolts.into_iter().enumerate() {
+            hex_bolt(p, c, r, rnd(seed, k as u64) * 1.05);
         }
     }
 

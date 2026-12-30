@@ -115,10 +115,12 @@ pub trait Skin: Sync {
     fn backdrop(&self, p: &Painter, rect: Rect);
     /// Menu bar (`top`) and status bar.
     fn bar(&self, p: &Painter, rect: Rect, top: bool);
-    /// A panel's faceplate. A textured one moves its texture by `scroll`, the
-    /// panel's scroll offset, so the texture moves with the content (see
-    /// [`set_panel_scroll`] and [`rescroll_panel`]).
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, scroll: Vec2);
+    /// A panel's faceplate over `rect`, with `inner` the part under its
+    /// content. A skin may give `inner` its own material that moves by
+    /// `scroll`, the panel's scroll offset, so it moves with the content (see
+    /// [`set_panel_scroll`] and [`rescroll_panel`]); what lies outside `inner`
+    /// stays put.
+    fn panel(&self, p: &Painter, rect: Rect, inner: Rect, id: PanelId, scroll: Vec2);
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool);
 
     /// The body of a button, field or readout.

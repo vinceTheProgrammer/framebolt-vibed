@@ -620,25 +620,18 @@ fn paint_skinned(
     }
 }
 
-/// The grid scrolls itself, so it draws its own hints: slots in the margin on
-/// a skinned touch layout, otherwise shaded edges where frames or layers are
-/// hidden and thin bars showing where the view is. Returns the new scroll
-/// offset while a slot is being dragged.
+/// The grid scrolls itself, so it draws its own hints: slots in the frame on a
+/// skinned touch layout, otherwise thin bars showing where the view is.
+/// Returns the new scroll offset while a slot is being dragged.
 fn scroll_indicators(ui: &egui::Ui, cells: Rect, content: Vec2, scroll: Vec2, platform: Platform) -> Option<Vec2> {
     let cue = widgets::ScrollCue::for_platform(platform);
     if cue == widgets::ScrollCue::Slot {
-        // Slots in the faceplate margin, right of and below the grid.
+        // Slots in the faceplate frame, right of and below the grid.
         let id = ui.id().with("grid_slot");
         return widgets::show_scroll_cue(ui, id, cells, content, scroll, cue, false);
     }
     let max = (content - cells.size()).max(Vec2::ZERO);
     let painter = ui.painter_at(cells);
-    widgets::edge_shadows(
-        &painter,
-        cells,
-        [scroll.y > 0.5, scroll.y < max.y - 0.5, scroll.x > 0.5, scroll.x < max.x - 0.5],
-        platform == Platform::Mobile,
-    );
     let thickness = if platform == Platform::Mobile { 3.0 } else { 4.0 };
     let color = skin::current().map_or(Color32::from_gray(150), |s| s.palette().weak).gamma_multiply(0.8);
     let inset = 2.0;

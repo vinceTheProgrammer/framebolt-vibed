@@ -75,7 +75,13 @@ pub fn show(
                     && let Some(tab) = leaf.tabs.get(leaf.active.0)
                 {
                     // The content draws later, so this is last frame's offset.
-                    s.panel(ui.painter(), leaf.rect, tab.panel, skin::panel_scroll(ctx, tab.panel));
+                    let r = leaf.rect;
+                    let tab_h = s.metrics().tab_h;
+                    let inner = egui::Rect::from_min_max(
+                        egui::pos2(r.left() + 7.0, r.top() + tab_h + 1.0),
+                        egui::pos2(r.right() - 7.0, r.bottom() - 5.0),
+                    );
+                    s.panel(ui.painter(), r, inner, tab.panel, skin::panel_scroll(ctx, tab.panel));
                 }
             }
             skin::clear_panel_texture();

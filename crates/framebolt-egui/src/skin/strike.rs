@@ -86,7 +86,7 @@ impl Skin for Strike {
         }
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, _scroll: egui::Vec2) {
+    fn panel(&self, p: &Painter, rect: Rect, _inner: Rect, id: PanelId, _scroll: egui::Vec2) {
         let cut = if id == PanelId::Canvas { 0.0 } else { 22.0 };
         // Opposite corners sliced off along the logo's diagonal.
         let points = vec![

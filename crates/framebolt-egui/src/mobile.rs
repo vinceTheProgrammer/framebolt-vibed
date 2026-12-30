@@ -26,27 +26,16 @@ const BUTTON: f32 = 44.0;
 const GAP: f32 = 3.0;
 /// Room between a faceplate's edge and the controls on it. Smaller than on
 /// desktop: a phone has no space to spare. Scroll slots sit in this margin.
-pub const INSET: f32 = 9.0;
-/// Extra faceplate above and below the narrow tools panel's content, so its
-/// corner bolts stay clear of the buttons.
-const BOLT_ROOM: f32 = 10.0;
+pub const INSET: f32 = 13.0;
+/// From a panel's content to the edge of the plate under it; the faceplate's
+/// frame is the rest of [`INSET`].
+pub const PLATE_PAD: f32 = 3.0;
 
 /// Frame for a side or bottom panel: the skin's backdrop, with the faceplate
 /// drawn by [`show_panel`] inside it.
-fn panel_frame(id: PanelId) -> Option<egui::Frame> {
+fn panel_frame() -> Option<egui::Frame> {
     let s = skin::current()?;
-    let mut margin = egui::Margin::same((GAP + INSET) as i8);
-    if id == PanelId::Tools {
-        margin.top += BOLT_ROOM as i8;
-        margin.bottom += BOLT_ROOM as i8;
-    }
-    Some(egui::Frame::NONE.fill(s.palette().bg).inner_margin(margin))
-}
-
-/// Where a panel's faceplate goes, around its content.
-fn plate_rect(content: egui::Rect, id: PanelId) -> egui::Rect {
-    let plate = content.expand(INSET);
-    if id == PanelId::Tools { plate.expand2(egui::vec2(0.0, BOLT_ROOM)) } else { plate }
+    Some(egui::Frame::NONE.fill(s.palette().bg).inner_margin(egui::Margin::same((GAP + INSET) as i8)))
 }
 
 fn show_panel(
@@ -62,7 +51,8 @@ fn show_panel(
         skin::clear_panel_texture();
         if let Some(s) = skinned {
             let scroll = skin::panel_scroll(ui.ctx(), id);
-            s.panel(ui.painter(), plate_rect(ui.max_rect(), id), id, scroll);
+            let content = ui.max_rect();
+            s.panel(ui.painter(), content.expand(INSET), content.expand(PLATE_PAD), id, scroll);
         }
         let mut panel_ctx = PanelContext {
             platform: Platform::Mobile,
@@ -113,11 +103,11 @@ pub fn show(
     let extra = if skinned.is_some() { 2.0 * (GAP + INSET) } else { 0.0 };
 
     if shown.left {
-        // With a skin the scroll slot sits in the margin, so the content only
-        // needs the buttons (46) plus room for their shadows.
-        let content = if skinned.is_some() { BUTTON + 8.0 } else { BUTTON + 24.0 };
+        // With a skin the scroll slot sits in the frame, so the content only
+        // needs the buttons (46).
+        let content = if skinned.is_some() { BUTTON + 2.0 } else { BUTTON + 24.0 };
         let mut panel = egui::SidePanel::left("tools_panel").resizable(false).exact_width(content + extra);
-        if let Some(frame) = panel_frame(PanelId::Tools) {
+        if let Some(frame) = panel_frame() {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Tools, shared, queue, PanelLocation::Left));
@@ -128,7 +118,7 @@ pub fn show(
             .resizable(true)
             .default_width((screen.width() * 0.3).clamp(220.0, 300.0))
             .min_width(180.0);
-        if let Some(frame) = panel_frame(PanelId::Properties) {
+        if let Some(frame) = panel_frame() {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right));
@@ -140,7 +130,7 @@ pub fn show(
             .default_height((screen.height() * 0.36).clamp(140.0, 220.0) + extra)
             .min_height(130.0 + extra)
             .max_height(screen.height() * 0.5);
-        if let Some(frame) = panel_frame(PanelId::Timeline) {
+        if let Some(frame) = panel_frame() {
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Timeline, shared, queue, PanelLocation::Bottom));

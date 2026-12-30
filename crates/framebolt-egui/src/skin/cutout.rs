@@ -149,7 +149,7 @@ impl Skin for Cutout {
         self.backdrop(p, rect);
     }
 
-    fn panel(&self, p: &Painter, rect: Rect, id: PanelId, _scroll: egui::Vec2) {
+    fn panel(&self, p: &Painter, rect: Rect, _inner: Rect, id: PanelId, _scroll: egui::Vec2) {
         // Each panel is a different sheet from the same pad.
         let (color, seed) = match id {
             PanelId::Tools => (rgb(0x3B3330), 21),
