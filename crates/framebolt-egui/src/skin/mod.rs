@@ -122,6 +122,15 @@ pub trait Skin: Sync {
     /// stays put.
     fn panel(&self, p: &Painter, rect: Rect, inner: Rect, id: PanelId, scroll: Vec2);
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool);
+    /// How wide a tab must be for [`Skin::tab`] to fit `title`; narrower
+    /// tabs get [`Skin::icon_tab`]. Zero (the default) keeps the title.
+    fn tab_width(&self, _title: &str) -> f32 {
+        0.0
+    }
+    /// A tab too narrow for its title, showing the panel's `icon` instead.
+    fn icon_tab(&self, p: &Painter, rect: Rect, icon: &str, active: bool, hover: bool) {
+        self.tab(p, rect, icon, active, hover);
+    }
 
     /// Where a panel's close button sits on the faceplate [`Skin::panel`]
     /// draws for `rect` and `inner`, as a circle (centre, radius), if this

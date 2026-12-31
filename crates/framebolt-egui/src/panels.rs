@@ -18,6 +18,19 @@ pub enum PanelId {
     Properties,
 }
 
+impl PanelId {
+    /// The panel's icon, for tabs too narrow for its name.
+    pub fn icon(self) -> &'static str {
+        use egui_phosphor::regular as icon;
+        match self {
+            PanelId::Timeline => icon::FILM_STRIP,
+            PanelId::Tools => icon::TOOLBOX,
+            PanelId::Canvas => icon::FRAME_CORNERS,
+            PanelId::Properties => icon::SLIDERS,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
     Desktop,

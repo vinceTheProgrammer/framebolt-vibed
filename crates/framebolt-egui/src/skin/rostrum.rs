@@ -77,6 +77,22 @@ fn bolt_spots(rect: Rect, inner: Rect) -> Vec<(Pos2, f32)> {
     }
 }
 
+/// The embossed label tape of a tab; returns the tape's rect.
+fn label_tape(p: &Painter, rect: Rect, active: bool, hover: bool) -> Rect {
+    let r = Rect::from_min_max(rect.min + vec2(12.0, 7.0), rect.max + vec2(2.0, -7.0));
+    p.rect_filled(r.translate(vec2(0.5, 1.8)), 1.5, black(150));
+    let (a, b) = if active {
+        (rgb(0xD9651C), rgb(0xC4540F))
+    } else if hover {
+        (rgb(0x4A4B4A), rgb(0x3B3C3B))
+    } else {
+        (rgb(0x2A2B2B), rgb(0x1E1F1F))
+    };
+    p.add(vgrad(&round_points(r, 1.5), a, b));
+    p.line_segment([r.left_top() + vec2(1.0, 0.7), r.right_top() + vec2(-1.0, 0.7)], Stroke::new(0.8_f32, white(60)));
+    r
+}
+
 /// A recess milled into the plate.
 fn well(rect: Rect, radius: f32, base: Color32) -> Shape {
     let lip = round_points(rect.expand(1.0), radius + 1.0);
@@ -201,18 +217,7 @@ impl Skin for Rostrum {
     }
 
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool) {
-        // Embossed label tape.
-        let r = Rect::from_min_max(rect.min + vec2(12.0, 7.0), rect.max + vec2(2.0, -7.0));
-        p.rect_filled(r.translate(vec2(0.5, 1.8)), 1.5, black(150));
-        let (a, b) = if active {
-            (rgb(0xD9651C), rgb(0xC4540F))
-        } else if hover {
-            (rgb(0x4A4B4A), rgb(0x3B3C3B))
-        } else {
-            (rgb(0x2A2B2B), rgb(0x1E1F1F))
-        };
-        p.add(vgrad(&round_points(r, 1.5), a, b));
-        p.line_segment([r.left_top() + vec2(1.0, 0.7), r.right_top() + vec2(-1.0, 0.7)], Stroke::new(0.8_f32, white(60)));
+        let r = label_tape(p, rect, active, hover);
         // Letters are spaced and slightly uneven, as if clicked out one by one.
         let text = title.to_uppercase();
         let step = 9.6;
@@ -222,6 +227,19 @@ impl Skin for Rostrum {
             p.text(q + vec2(0.6, 0.9), Align2::CENTER_CENTER, ch, FontId::monospace(12.0), black(120));
             p.text(q, Align2::CENTER_CENTER, ch, FontId::monospace(12.0), if active { Color32::WHITE } else { C.weak });
         }
+    }
+
+    fn tab_width(&self, title: &str) -> f32 {
+        // The tape starts 12 in and runs 2 past the end; letters 9.6 apart,
+        // with room either side.
+        9.6 * (title.chars().count() as f32 - 1.0) + 30.0
+    }
+
+    fn icon_tab(&self, p: &Painter, rect: Rect, icon: &str, active: bool, hover: bool) {
+        let r = label_tape(p, rect, active, hover);
+        let font = FontId::proportional(14.0);
+        p.text(r.center() + vec2(0.6, 0.9), Align2::CENTER_CENTER, icon, font.clone(), black(120));
+        p.text(r.center(), Align2::CENTER_CENTER, icon, font, if active { Color32::WHITE } else { C.weak });
     }
 
     fn plate(&self, _p: &Painter, rect: Rect, st: State, role: Role, _seed: u64) -> Shape {

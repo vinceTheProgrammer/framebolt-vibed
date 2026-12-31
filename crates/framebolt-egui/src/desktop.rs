@@ -144,6 +144,21 @@ fn faceplate_inner(r: egui::Rect, tab_h: f32) -> egui::Rect {
     egui::Rect::from_min_max(egui::pos2(r.left() + 7.0, r.top() + tab_h + 1.0), egui::pos2(r.right() - 7.0, r.bottom() - 5.0))
 }
 
+/// A docked panel's faceplate (its tab group's rect), from the rect its
+/// content had: the dock's tab body margins and tab bar around it.
+fn faceplate_from_body(s: &dyn skin::Skin, panel: PanelId, body: egui::Rect) -> egui::Rect {
+    let m = s.metrics();
+    let margin = if panel == PanelId::Canvas {
+        egui::Margin { left: 6, right: 6, top: 4, bottom: 7 }
+    } else {
+        egui::Margin { left: m.margin, right: m.margin, top: m.margin - 5, bottom: m.margin - 5 }
+    };
+    egui::Rect::from_min_max(
+        egui::pos2(body.left() - margin.leftf(), body.top() - margin.topf() - m.tab_h),
+        egui::pos2(body.right() + margin.rightf(), body.bottom() + margin.bottomf()),
+    )
+}
+
 /// Take a panel out of the dock; View > Panels brings it back.
 fn close_panel(dock_state: &mut DockState<DockTab>, panel: PanelId) {
     if let Some(at) = dock_state.find_tab_from(|t| t.panel == panel) {
@@ -620,8 +635,8 @@ struct TabViewer<'a> {
     /// Panels whose close button was clicked this frame.
     close: Vec<PanelId>,
     /// The skin's tabs drawn so far this frame, to draw again on top of a
-    /// floating panel's faceplate: (rect, title, active, hovered).
-    tabs: Vec<(egui::Rect, String, bool, bool)>,
+    /// floating panel's faceplate: (rect, label, active, hovered, icon).
+    tabs: Vec<(egui::Rect, String, bool, bool, bool)>,
 }
 
 impl TabViewer<'_> {
@@ -629,18 +644,8 @@ impl TabViewer<'_> {
     /// content, and its tabs again on top. On the main surface the faceplates
     /// are painted before the dock area; a window would cover them.
     fn floating_faceplate(&self, ui: &mut egui::Ui, s: &dyn skin::Skin, panel: PanelId) -> (egui::Rect, egui::Rect) {
-        let m = s.metrics();
-        let margin = if panel == PanelId::Canvas {
-            egui::Margin { left: 6, right: 6, top: 4, bottom: 7 }
-        } else {
-            egui::Margin { left: m.margin, right: m.margin, top: m.margin - 5, bottom: m.margin - 5 }
-        };
-        let body = ui.max_rect();
-        let r = egui::Rect::from_min_max(
-            egui::pos2(body.left() - margin.leftf(), body.top() - margin.topf() - m.tab_h),
-            egui::pos2(body.right() + margin.rightf(), body.bottom() + margin.bottomf()),
-        );
-        let inner = egui::Rect::from_min_max(egui::pos2(r.left() + 7.0, r.top() + m.tab_h + 1.0), egui::pos2(r.right() - 7.0, r.bottom() - 5.0));
+        let r = faceplate_from_body(s, panel, ui.max_rect());
+        let inner = faceplate_inner(r, s.metrics().tab_h);
         // Ignore the body's clip so the faceplate reaches under the tabs.
         let p = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), r.expand(4.0));
         // The app's backdrop first: some skins' panels are see-through.
@@ -649,9 +654,14 @@ impl TabViewer<'_> {
         s.backdrop(&p, r);
         s.panel(&p, r, inner, panel, skin::panel_scroll(ui.ctx(), panel));
         skin::clear_panel_texture();
-        for (rect, title, active, hovered) in &self.tabs {
+        for (rect, label, active, hovered, iconic) in &self.tabs {
             if r.contains(rect.center()) {
-                s.tab(&p.with_clip_rect(rect.expand2(egui::vec2(24.0, 4.0))), *rect, title, *active, *hovered);
+                let p = p.with_clip_rect(rect.expand2(egui::vec2(24.0, 4.0)));
+                if *iconic {
+                    s.icon_tab(&p, *rect, label, *active, *hovered);
+                } else {
+                    s.tab(&p, *rect, label, *active, *hovered);
+                }
             }
         }
         (r, inner)
@@ -716,16 +726,27 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
             let mut rect = response.rect;
             let mut clip = rect.expand2(egui::vec2(24.0, 4.0));
             // A tab wider than its panel (a narrow tools column) stays
-            // inside the panel rather than running over its neighbour's.
+            // inside the panel, and ends before the close bolt.
             if let Some(body) = response.ctx.data(|d| d.get_temp::<egui::Rect>(body_rect_id(tab.panel))) {
-                let right = body.right() + s.metrics().margin as f32 - 4.0;
+                let plate = faceplate_from_body(s, tab.panel, body);
+                let mut right = body.right() + s.metrics().margin as f32 - 4.0;
+                if let Some((c, r)) = s.close_button(plate, faceplate_inner(plate, s.metrics().tab_h)) {
+                    right = right.min(c.x - r - 6.0);
+                }
                 rect.max.x = rect.max.x.min(right).max(rect.min.x + 8.0);
                 clip.max.x = clip.max.x.min(right + 2.0);
             }
             let p = response.ctx.layer_painter(response.layer_id).with_clip_rect(clip);
-            s.tab(&p, rect, title, active, response.hovered());
+            // Too narrow for the name: the panel's icon instead.
+            let label = if rect.width() >= s.tab_width(title) { title } else { tab.panel.icon() };
+            let iconic = label != title;
+            if iconic {
+                s.icon_tab(&p, rect, label, active, response.hovered());
+            } else {
+                s.tab(&p, rect, label, active, response.hovered());
+            }
             if self.floating.contains(&tab.panel) {
-                self.tabs.push((rect, title.to_string(), active, response.hovered()));
+                self.tabs.push((rect, label.to_string(), active, response.hovered(), iconic));
             }
         }
     }
