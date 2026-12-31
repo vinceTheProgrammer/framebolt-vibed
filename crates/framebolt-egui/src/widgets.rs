@@ -82,8 +82,9 @@ pub fn action_button_enabled(
     tooltip: &str,
     size: f32,
 ) -> Response {
-    ui.add_enabled_ui(enabled, |ui| action_button(ui, icon, tooltip, size))
-        .inner
+    // Disabled in place, not in a child `Ui`: a child can't wrap to the next
+    // row of a wrapping layout, so it would overflow the panel.
+    ui.add_enabled(enabled, |ui: &mut Ui| action_button(ui, icon, tooltip, size))
 }
 
 /// Draws a colour swatch with a checkerboard for transparency.

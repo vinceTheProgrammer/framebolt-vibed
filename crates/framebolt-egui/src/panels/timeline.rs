@@ -203,9 +203,12 @@ if widgets::action_button(ui, icon::SKIP_BACK, "First frame", b).clicked() {
                 ui.add_space(6.0);
             }
             if !skin::current().is_some_and(|s| s.counter(ui, editor.frame + 1, editor.doc.frame_count)) {
-                ui.label(
-                    egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
-                        .monospace(),
+                // One piece: it moves to the next row whole rather than splitting.
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count)).monospace(),
+                    )
+                    .extend(),
                 );
             }
             if platform == Platform::Desktop {
