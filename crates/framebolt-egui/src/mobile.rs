@@ -9,7 +9,8 @@ use wgpu::Queue;
 use crate::{
     app::SharedApp,
     dialogs::{self, Dialog},
-    panels::{PanelContext, PanelId, PanelLocation, PanelRegistry, Platform},
+    chrome,
+    panels::{Home, PanelContext, PanelId, PanelLocation, PanelRegistry, Platform},
     skin, theme, widgets,
 };
 
@@ -39,6 +40,82 @@ fn panel_frame() -> Option<egui::Frame> {
     Some(egui::Frame::NONE.fill(s.palette().bg).inner_margin(egui::Margin::same((GAP + INSET) as i8)))
 }
 
+/// The panels that live in `home`, in the order registered.
+fn slot_panels(panels: &PanelRegistry, home: Home) -> Vec<PanelId> {
+    panels.specs().filter(|s| s.home == home).map(|s| s.id).collect()
+}
+
+fn slot_choice_id(home: Home) -> egui::Id {
+    egui::Id::new(("framebolt_touch_slot", home as u8))
+}
+
+/// The panel in front in `home`'s slot.
+fn slot_choice(ctx: &egui::Context, panels: &PanelRegistry, home: Home) -> Option<PanelId> {
+    let ids = slot_panels(panels, home);
+    let chosen = ctx.data(|d| d.get_temp::<PanelId>(slot_choice_id(home)));
+    chosen.filter(|c| ids.contains(c)).or(ids.first().copied())
+}
+
+/// Show the slot for `home`: its panel, or, when several panels live
+/// there, the one in front under a header to switch between them (the same
+/// header rules as on desktop, without a close button).
+fn show_slot(
+    ui: &mut egui::Ui,
+    panels: &mut PanelRegistry,
+    home: Home,
+    shared: &mut SharedApp,
+    queue: Option<&Queue>,
+    location: PanelLocation,
+) {
+    let ids = slot_panels(panels, home);
+    if let Some(id) = slot_choice(ui.ctx(), panels, home) {
+        show_panel(ui, panels, id, shared, queue, location, (home, &ids));
+    }
+}
+
+/// A header across the top of `bar` with a tab for each of `ids`; picking
+/// one puts it in front of `home`'s slot.
+fn slot_header(ui: &mut egui::Ui, panels: &PanelRegistry, home: Home, ids: &[PanelId], chosen: PanelId, bar: egui::Rect) {
+    let look = chrome::Look::current();
+    let specs: Vec<_> = ids.iter().filter_map(|id| panels.spec(*id)).collect();
+    let titles: Vec<&str> = specs.iter().map(|s| s.title.as_str()).collect();
+    let active = ids.iter().position(|id| *id == chosen).unwrap_or(0);
+    let header = chrome::layout(bar.width(), &titles, active, false, &look, &chrome::measure(ui.ctx()));
+    let painter = ui.painter_at(bar.expand2(egui::vec2(0.0, 4.0)));
+    let pick = |ui: &egui::Ui, id: PanelId| ui.ctx().data_mut(|d| d.insert_temp(slot_choice_id(home), id));
+    for (i, (slot, spec)) in header.tabs.iter().zip(&specs).enumerate() {
+        let (text, icon) = match &slot.label {
+            chrome::Label::Hidden => continue,
+            chrome::Label::Full => (spec.title.clone(), false),
+            chrome::Label::Short(t) => (t.clone(), false),
+            chrome::Label::Icon => (chrome::drawable_icon(ui.ctx(), spec.icon).to_string(), true),
+        };
+        let rect = chrome::slot_rect(bar, (slot.x, slot.w));
+        let mut resp = ui.interact(rect, egui::Id::new(("slot_tab", spec.id)), egui::Sense::click());
+        if slot.label != chrome::Label::Full {
+            resp = resp.on_hover_text(&spec.title);
+        }
+        chrome::paint_tab(&painter, rect, &text, icon, i == active, resp.hovered(), None);
+        if resp.clicked() {
+            pick(ui, spec.id);
+        }
+    }
+    if let Some(slot) = header.overflow {
+        let rect = chrome::slot_rect(bar, slot);
+        let resp = ui.interact(rect, egui::Id::new(("slot_overflow", home as u8)), egui::Sense::click());
+        let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
+        chrome::paint_overflow(&painter, rect, resp.hovered(), open);
+        egui::Popup::menu(&resp).show(|ui| {
+            for spec in &specs {
+                let label = format!("{}  {}", chrome::drawable_icon(ui.ctx(), spec.icon), spec.title);
+                if ui.selectable_label(spec.id == chosen, label).clicked() {
+                    pick(ui, spec.id);
+                }
+            }
+        });
+    }
+}
+
 fn show_panel(
     ui: &mut egui::Ui,
     panels: &mut PanelRegistry,
@@ -46,9 +123,40 @@ fn show_panel(
     shared: &mut SharedApp,
     queue: Option<&Queue>,
     location: PanelLocation,
+    (home, slot): (Home, &[PanelId]),
 ) {
+    let flush = panels.spec(id).is_some_and(|s| s.body == crate::panels::Body::Flush);
+    let mut content = ui.max_rect();
+    if slot.len() > 1 {
+        // The header sits at the top of the slot; the content below it.
+        let h = chrome::Look::current().tab_h.max(28.0);
+        let bar = egui::Rect::from_min_size(content.min, egui::vec2(content.width(), h));
+        skin::clear_panel_texture();
+        if !flush && let Some(s) = skin::current() {
+            skin::set_panel_closable(false);
+            s.panel(ui.painter(), content.expand(INSET), content.expand(PLATE_PAD), id, skin::panel_scroll(ui.ctx(), id));
+            skin::set_panel_closable(true);
+        }
+        slot_header(ui, panels, home, slot, id, bar);
+        content.min.y = (bar.bottom() + 6.0).min(content.max.y);
+        if content.height() < 1.0 || content.width() < 1.0 {
+            return;
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+            ui.set_clip_rect(ui.clip_rect().intersect(content.expand(PLATE_PAD)));
+            show_panel(ui, panels, id, shared, queue, location, (home, &[]));
+        });
+        if !flush && skin::current().is_some() {
+            skin::rescroll_panel(ui.painter(), skin::panel_scroll(ui.ctx(), id));
+        }
+        return;
+    }
+    if content.height() < 1.0 || content.width() < 1.0 {
+        return;
+    }
+    let plated = slot.is_empty();
     if let Some(panel) = panels.panel_mut(id) {
-        let skinned = skin::current().filter(|_| id != PanelId::Canvas);
+        let skinned = skin::current().filter(|_| !flush && !plated);
         skin::clear_panel_texture();
         if let Some(s) = skinned {
             let scroll = skin::panel_scroll(ui.ctx(), id);
@@ -118,12 +226,21 @@ pub fn show(
     if skinned.is_some() {
         top = top.frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0))).show_separator_line(false);
     }
+    // A toggle for each side that has panels, showing the one in front.
+    let toggles: Vec<Toggle> = [Home::Left, Home::Bottom, Home::Right]
+        .into_iter()
+        .filter_map(|home| {
+            let spec = panels.spec(slot_choice(ctx, panels, home)?)?;
+            let names: Vec<String> = slot_panels(panels, home).iter().filter_map(|id| panels.spec(*id)).map(|s| s.title.clone()).collect();
+            Some(Toggle { home, icon: chrome::drawable_icon(ctx, spec.icon), tip: names.join(", ") })
+        })
+        .collect();
     let top_rect = top
         .show(ctx, |ui| {
             if let Some(s) = skin::current() {
                 s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(8.0, 0.0)), true);
             }
-            top_bar(ui, shared, Some(shown), bar, compact)
+            top_bar(ui, shared, Some((shown, &toggles)), bar, compact)
         })
         .response
         .rect;
@@ -152,7 +269,7 @@ pub fn show(
             panel = panel.frame(frame).show_separator_line(false);
         }
         panel
-            .show(ctx, |ui| show_panel(ui, panels, PanelId::Timeline, shared, queue, PanelLocation::Bottom))
+            .show(ctx, |ui| show_slot(ui, panels, Home::Bottom, shared, queue, PanelLocation::Bottom))
             .response
             .rect
             .top()
@@ -171,7 +288,7 @@ pub fn show(
             panel = panel.frame(frame).show_separator_line(false);
         }
         tools_right = panel
-            .show(ctx, |ui| show_panel(ui, panels, PanelId::Tools, shared, queue, PanelLocation::Left))
+            .show(ctx, |ui| show_slot(ui, panels, Home::Left, shared, queue, PanelLocation::Left))
             .response
             .rect
             .right();
@@ -186,7 +303,7 @@ pub fn show(
         if let Some(frame) = panel_frame() {
             panel = panel.frame(frame).show_separator_line(false);
         }
-        panel.show(ctx, |ui| show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right));
+        panel.show(ctx, |ui| show_slot(ui, panels, Home::Right, shared, queue, PanelLocation::Right));
     }
 
     if shown.bottom && !wide_timeline {
@@ -199,7 +316,7 @@ pub fn show(
     }
     egui::CentralPanel::default()
         .frame(frame)
-        .show(ctx, |ui| show_panel(ui, panels, PanelId::Canvas, shared, queue, PanelLocation::Center));
+        .show(ctx, |ui| show_slot(ui, panels, Home::Center, shared, queue, PanelLocation::Center));
 
     if shown.right && compact {
         // Over the canvas, between the tools and the screen edge; over the
@@ -224,7 +341,7 @@ pub fn show(
                 let content = rect.shrink(margin);
                 ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
                     ui.set_clip_rect(rect);
-                    show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right)
+                    show_slot(ui, panels, Home::Right, shared, queue, PanelLocation::Right)
                 });
             });
     }
@@ -258,7 +375,14 @@ fn top_bar_button(width: f32, compact: bool) -> f32 {
 /// File actions, undo and panel toggles (with `shown`; the single-panel
 /// arrangement has none). A `compact` bar moves delete, onion skin and the
 /// frame counter into the menu.
-fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: Option<&mut ShownPanels>, button: f32, compact: bool) {
+/// A top-bar button that shows or hides one side's slot.
+struct Toggle {
+    home: Home,
+    icon: &'static str,
+    tip: String,
+}
+
+fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: Option<(&mut ShownPanels, &[Toggle])>, button: f32, compact: bool) {
     ui.horizontal_centered(|ui| {
         if compact {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -327,16 +451,17 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: Option<&mut ShownPa
             editor.delete_selection();
         }
 
-        if let Some(shown) = shown {
+        if let Some((shown, toggles)) = shown {
             crate::skin::separator(ui);
-            if widgets::icon_button(ui, icon::TOOLBOX, "Tools", shown.left, button).clicked() {
-                shown.left = !shown.left;
-            }
-            if widgets::icon_button(ui, icon::FILM_STRIP, "Timeline", shown.bottom, button).clicked() {
-                shown.bottom = !shown.bottom;
-            }
-            if widgets::icon_button(ui, icon::SLIDERS, "Properties", shown.right, button).clicked() {
-                shown.right = !shown.right;
+            for t in toggles {
+                let on = match t.home {
+                    Home::Left => &mut shown.left,
+                    Home::Right => &mut shown.right,
+                    _ => &mut shown.bottom,
+                };
+                if widgets::icon_button(ui, t.icon, &t.tip, *on, button).clicked() {
+                    *on = !*on;
+                }
             }
         }
 
@@ -367,13 +492,6 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: Option<&mut ShownPa
 // single panel at a time, picked from a switcher. Picking the open panel
 // again folds the section down to just the switcher.
 
-/// The panels the single section can show, in switcher order.
-const SECTION_PANELS: [(PanelId, &str, &str); 3] = [
-    (PanelId::Tools, icon::TOOLBOX, "Tools"),
-    (PanelId::Timeline, icon::FILM_STRIP, "Timeline"),
-    (PanelId::Properties, icon::SLIDERS, "Properties"),
-];
-
 fn single_id() -> egui::Id {
     egui::Id::new("framebolt_touch_single")
 }
@@ -393,7 +511,7 @@ fn section_id() -> egui::Id {
 
 /// The panel open in the single section, or `None` while it is folded.
 pub fn section_panel(ctx: &egui::Context) -> Option<PanelId> {
-    ctx.data(|d| d.get_temp::<Option<PanelId>>(section_id())).unwrap_or(Some(PanelId::Tools))
+    ctx.data(|d| d.get_temp::<Option<PanelId>>(section_id())).unwrap_or(Some(PanelId::TOOLS))
 }
 
 pub fn set_section_panel(ctx: &egui::Context, panel: Option<PanelId>) {
@@ -461,7 +579,7 @@ fn show_single(ctx: &egui::Context, queue: Option<&Queue>, shared: &mut SharedAp
     }
     egui::CentralPanel::default()
         .frame(frame)
-        .show(ctx, |ui| show_panel(ui, panels, PanelId::Canvas, shared, queue, PanelLocation::Center));
+        .show(ctx, |ui| show_slot(ui, panels, Home::Center, shared, queue, PanelLocation::Center));
 }
 
 /// The single section: the switcher along the top of its faceplate (or down
@@ -485,7 +603,7 @@ fn section(
     } else {
         egui::Rect::from_min_size(full.min, egui::vec2(full.width() - bolt_room, switch))
     };
-    let id = open.unwrap_or(PanelId::Tools);
+    let id = open.unwrap_or(PanelId::TOOLS);
     skin::clear_panel_texture();
     if let Some(s) = skin::current() {
         // Folded, the switcher sits on the plate; open, it sits on the frame.
@@ -505,19 +623,50 @@ fn section(
     };
     ui.scope_builder(egui::UiBuilder::new().max_rect(strip).layout(layout), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        // Every panel but the canvas, in the order registered.
+        let list: Vec<(PanelId, &'static str, String)> = panels
+            .specs()
+            .filter(|s| s.home != Home::Center)
+            .map(|s| (s.id, chrome::drawable_icon(ui.ctx(), s.icon), s.title.clone()))
+            .collect();
+        let n = list.len().max(1) as f32;
+        let length = if upright { strip.height() } else { strip.width() };
         // Labels too, when there is room for them.
-        let labelled = !upright && strip.width() >= 300.0;
-        for (panel, glyph, name) in SECTION_PANELS {
-            let selected = open == Some(panel);
+        let labelled = !upright && length >= 100.0 * n;
+        // As many buttons as fit; the rest (never the open one) in a menu.
+        let fit = (((length + 6.0) / (switch + 6.0)).floor() as usize).max(1);
+        let mut shown: Vec<usize> = (0..list.len()).collect();
+        if list.len() > fit {
+            shown.truncate(fit - 1);
+            if let Some(open_at) = list.iter().position(|(id, ..)| Some(*id) == open)
+                && !shown.contains(&open_at)
+                && let Some(last) = shown.last_mut()
+            {
+                *last = open_at;
+            }
+        }
+        for &i in &shown {
+            let (panel, glyph, name) = &list[i];
+            let selected = open == Some(*panel);
             let clicked = if labelled {
-                let width = (strip.width() - 12.0) / 3.0;
+                let width = (strip.width() - 6.0 * (n - 1.0)) / n;
                 widgets::labelled_button(ui, glyph, name, selected, egui::vec2(width, switch)).clicked()
             } else {
                 widgets::icon_button(ui, glyph, name, selected, switch).clicked()
             };
             if clicked {
-                set_section_panel(ui.ctx(), if selected { None } else { Some(panel) });
+                set_section_panel(ui.ctx(), if selected { None } else { Some(*panel) });
             }
+        }
+        if shown.len() < list.len() {
+            let more = widgets::icon_button(ui, icon::CARET_DOWN, "More panels", false, switch);
+            egui::Popup::menu(&more).show(|ui| {
+                for (i, (panel, glyph, name)) in list.iter().enumerate() {
+                    if !shown.contains(&i) && ui.selectable_label(open == Some(*panel), format!("{glyph}  {name}")).clicked() {
+                        set_section_panel(ui.ctx(), Some(*panel));
+                    }
+                }
+            });
         }
     });
 

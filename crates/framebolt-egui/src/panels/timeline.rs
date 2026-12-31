@@ -9,7 +9,7 @@ use egui_phosphor::regular as icon;
 use framebolt_document::Editor;
 
 use crate::{
-    panels::{Panel, PanelContext, PanelId, Platform},
+    panels::{Home, Panel, PanelContext, PanelId, PanelSpec, Platform},
     skin, theme, widgets,
 };
 
@@ -64,12 +64,8 @@ impl Metrics {
 }
 
 impl Panel for TimelinePanel {
-    fn id(&self) -> PanelId {
-        PanelId::Timeline
-    }
-
-    fn title(&self) -> &'static str {
-        "Timeline"
+    fn spec(&self) -> PanelSpec {
+        PanelSpec::new(PanelId::TIMELINE, "Timeline", egui_phosphor::regular::FILM_STRIP).home(Home::Bottom).min_size(egui::vec2(140.0, 90.0))
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {

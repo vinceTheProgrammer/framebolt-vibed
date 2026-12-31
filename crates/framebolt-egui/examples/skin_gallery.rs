@@ -14,10 +14,37 @@ use framebolt_egui::{
     dialogs::Dialog,
     mobile::{self, ShownPanels},
     panels::{
-        PanelContext, PanelId, PanelLocation, PanelRegistry, Platform, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
+        Home, Panel, PanelContext, PanelId, PanelLocation, PanelRegistry, PanelSpec, Platform, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
     },
     skin,
 };
+
+/// A stand-in for a plugin's panel.
+struct PluginPanel(PanelSpec);
+
+impl Panel for PluginPanel {
+    fn spec(&self) -> PanelSpec {
+        self.0.clone()
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut PanelContext) {
+        ui.label(format!("Content of {}", self.0.title));
+        let _ = ui.button("A button");
+    }
+}
+
+/// Plugin panels for SKIN_GALLERY_EXTRA, with awkward names and icons.
+fn plugin_spec(i: usize) -> PanelSpec {
+    use egui_phosphor::regular as icon;
+    let (title, glyph) = [
+        ("Layers", icon::STACK),
+        ("Colour mixer with a very long name for a panel", icon::PALETTE),
+        ("Brushes", ""),
+        ("Reference", icon::IMAGE),
+        ("Audio", icon::WAVEFORM),
+    ][i % 5];
+    PanelSpec::new(PanelId::from_string(format!("plugin.p{i}")), title, glyph).home(Home::Left)
+}
 
 struct App {
     shared: SharedApp,
@@ -154,10 +181,10 @@ fn main() {
             continue;
         }
         let mut panels = PanelRegistry::new();
-        panels.register(Box::new(ToolsPanel));
-        panels.register(Box::new(TimelinePanel::default()));
-        panels.register(Box::new(CanvasPanel::default()));
-        panels.register(Box::new(PropertiesPanel));
+        panels.register(Box::new(ToolsPanel)).expect("built-in panel");
+        panels.register(Box::new(TimelinePanel::default())).expect("built-in panel");
+        panels.register(Box::new(CanvasPanel::default())).expect("built-in panel");
+        panels.register(Box::new(PropertiesPanel)).expect("built-in panel");
         let mut app = App {
             shared: SharedApp { editor: demo(), ..SharedApp::new() },
             panels,
@@ -167,14 +194,14 @@ fn main() {
         // into a floating window.
         if let Ok(name) = std::env::var("SKIN_GALLERY_FLOAT") {
             let panel = match name.as_str() {
-                "tools" => PanelId::Tools,
-                "properties" => PanelId::Properties,
-                _ => PanelId::Timeline,
+                "tools" => PanelId::TOOLS,
+                "properties" => PanelId::PROPERTIES,
+                _ => PanelId::TIMELINE,
             };
             let at = app.dock.find_tab_from(|t| t.panel == panel).unwrap();
             let tab = app.dock.remove_tab(at).unwrap();
             let window = app.dock.add_window(vec![tab]);
-            let size = if panel == PanelId::Timeline { egui::vec2(560.0, 240.0) } else { egui::vec2(240.0, 380.0) };
+            let size = if panel == PanelId::TIMELINE { egui::vec2(560.0, 240.0) } else { egui::vec2(240.0, 380.0) };
             // SKIN_GALLERY_FLOAT_AT=X,Y places the window.
             let at = std::env::var("SKIN_GALLERY_FLOAT_AT").ok().and_then(|v| {
                 let (x, y) = v.split_once(',')?;
@@ -185,15 +212,30 @@ fn main() {
         // SKIN_GALLERY_SQUEEZE=left|top docks the tools panel there, squeezed
         // as small as it goes, to show the least size it keeps.
         if let Ok(side) = std::env::var("SKIN_GALLERY_SQUEEZE") {
-            let at = app.dock.find_tab_from(|t| t.panel == PanelId::Tools).unwrap();
+            let at = app.dock.find_tab_from(|t| t.panel == PanelId::TOOLS).unwrap();
             let tab = app.dock.remove_tab(at).unwrap();
-            let canvas = app.dock.find_tab_from(|t| t.panel == PanelId::Canvas).unwrap().1;
+            let canvas = app.dock.find_tab_from(|t| t.panel == PanelId::CANVAS).unwrap().1;
             let surface = app.dock.main_surface_mut();
             if side == "top" {
                 surface.split_above(canvas, 0.001, vec![tab]);
             } else {
                 surface.split_left(canvas, 0.001, vec![tab]);
             }
+        }
+        // SKIN_GALLERY_EXTRA=N registers N plugin panels and docks them with
+        // the tools; SKIN_GALLERY_ACTIVE=K puts the K-th tab of that group in
+        // front.
+        let extra: usize = std::env::var("SKIN_GALLERY_EXTRA").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        for i in 0..extra {
+            let id = app.panels.register(Box::new(PluginPanel(plugin_spec(i)))).expect("plugin panel");
+            let (surface, node, _) = app.dock.find_tab_from(|t| t.panel == PanelId::TOOLS).unwrap();
+            if let egui_dock::Node::Leaf(leaf) = &mut app.dock[surface][node] {
+                leaf.tabs.push(DockTab { panel: id });
+            }
+        }
+        if let Some(k) = std::env::var("SKIN_GALLERY_ACTIVE").ok().and_then(|v| v.parse::<usize>().ok()) {
+            let (surface, node, _) = app.dock.find_tab_from(|t| t.panel == PanelId::TOOLS).unwrap();
+            app.dock.set_active_tab((surface, node, egui_dock::TabIndex(k)));
         }
         // SKIN_GALLERY_DIALOG=1 shows the selection tools and a dialog.
         let dialog = std::env::var_os("SKIN_GALLERY_DIALOG").is_some();
@@ -207,10 +249,10 @@ fn main() {
         // SKIN_GALLERY_ONLY=tools|timeline|properties|canvas renders just that
         // panel, filling the window, to see how it fits a size and shape.
         let only = std::env::var("SKIN_GALLERY_ONLY").ok().map(|p| match p.as_str() {
-            "tools" => PanelId::Tools,
-            "properties" => PanelId::Properties,
-            "canvas" => PanelId::Canvas,
-            _ => PanelId::Timeline,
+            "tools" => PanelId::TOOLS,
+            "properties" => PanelId::PROPERTIES,
+            "canvas" => PanelId::CANVAS,
+            _ => PanelId::TIMELINE,
         });
         let mut ready = false;
         let mut harness = Harness::builder()
@@ -232,10 +274,10 @@ fn main() {
                     if let Ok(open) = std::env::var("SKIN_GALLERY_SINGLE") {
                         mobile::set_single_panel(ctx, true);
                         mobile::set_section_panel(ctx, match open.as_str() {
-                            "timeline" => Some(PanelId::Timeline),
-                            "properties" => Some(PanelId::Properties),
+                            "timeline" => Some(PanelId::TIMELINE),
+                            "properties" => Some(PanelId::PROPERTIES),
                             "none" => None,
-                            _ => Some(PanelId::Tools),
+                            _ => Some(PanelId::TOOLS),
                         });
                     }
                     // A squeezed panel stays squeezed: skip the starting layout.

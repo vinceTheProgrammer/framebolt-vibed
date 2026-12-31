@@ -2,7 +2,7 @@ use egui_phosphor::regular as icon;
 use framebolt_document::Tool;
 
 use crate::{
-    panels::{Panel, PanelContext, PanelId, Platform},
+    panels::{Home, Panel, PanelContext, PanelId, PanelSpec, Platform},
     skin, widgets,
 };
 
@@ -25,12 +25,8 @@ pub fn tool_icon(tool: Tool) -> &'static str {
 }
 
 impl Panel for ToolsPanel {
-    fn id(&self) -> PanelId {
-        PanelId::Tools
-    }
-
-    fn title(&self) -> &'static str {
-        "Tools"
+    fn spec(&self) -> PanelSpec {
+        PanelSpec::new(PanelId::TOOLS, "Tools", icon::TOOLBOX).home(Home::Left).min_size(egui::vec2(36.0, 36.0))
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
@@ -56,7 +52,7 @@ impl Panel for ToolsPanel {
             button + if column > available.y { bar } else { 0.0 },
             button + if row > available.x { bar } else { 0.0 },
         );
-        ui.ctx().data_mut(|d| d.insert_temp(least_size_id(), least));
+        crate::panels::report_least_size(ui.ctx(), PanelId::TOOLS, least);
         let show_tool = |ui: &mut egui::Ui, editor: &mut framebolt_document::Editor, tool: Tool| {
             let tip = format!("{} ({})", tool.name(), tool.shortcut());
             if widgets::icon_button(ui, tool_icon(tool), &tip, editor.tool == tool, button).clicked() {
@@ -73,7 +69,7 @@ impl Panel for ToolsPanel {
                 });
             });
             widgets::scroll_hints(ui, &out, cue, false);
-            skin::set_panel_scroll(ui.ctx(), PanelId::Tools, out.state.offset);
+            skin::set_panel_scroll(ui.ctx(), PanelId::TOOLS, out.state.offset);
             return;
         }
 
@@ -112,14 +108,8 @@ impl Panel for ToolsPanel {
             }
         });
         widgets::scroll_hints(ui, &out, cue, false);
-        skin::set_panel_scroll(ui.ctx(), PanelId::Tools, out.state.offset);
+        skin::set_panel_scroll(ui.ctx(), PanelId::TOOLS, out.state.offset);
     }
-}
-
-/// Where the tools panel leaves the least room its content needs: the width
-/// of one column (x) and the height of one row (y).
-pub fn least_size_id() -> egui::Id {
-    egui::Id::new("tools_least_size")
 }
 
 /// Brush width or eraser radius, whichever the current tool uses.

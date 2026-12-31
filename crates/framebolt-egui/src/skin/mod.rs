@@ -557,7 +557,7 @@ pub fn heading(ui: &mut Ui, text: &str) -> bool {
 }
 
 fn panel_scroll_id(id: PanelId) -> egui::Id {
-    egui::Id::new(("framebolt_panel_scroll", id as u8))
+    egui::Id::new(("framebolt_panel_scroll", id))
 }
 
 /// Record how far `id`'s content is scrolled, for its faceplate texture.

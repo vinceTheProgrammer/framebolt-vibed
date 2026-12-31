@@ -100,9 +100,15 @@ Framebolt is a frame-by-frame vector animation editor.
   `SKIN_GALLERY_SINGLE=tools|timeline|properties|none` for the one-panel layout. `SKIN_GALLERY_ONLY=timeline` (or
   `tools`, `properties`, `canvas`) renders just that panel at the given size, to check how it fits a shape. `SKIN_GALLERY_FLOAT=timeline` (or
   `tools`, `properties`) pops a panel out into a floating window, and `SKIN_GALLERY_SQUEEZE=left|top` docks the
-  tools panel there as small as it goes. `SKIN_GALLERY_CLICK=X,Y` clicks a point.
+  tools panel there as small as it goes. `SKIN_GALLERY_CLICK=X,Y` clicks a point. `SKIN_GALLERY_EXTRA=N` adds N plugin-style
+  panels to the tools group (`SKIN_GALLERY_ACTIVE=K` puts its K-th tab in front).
 - On desktop, a panel closes with the × on its tab (Modern) or the bolt with a faint × in its top-right corner
   (Tactile); View > Panels brings it back. The touch layouts show and hide panels with the top bar's buttons instead.
+- **Panels** register a `PanelSpec` (id, title, icon, home side, minimum content size, closable, padded or flush
+  body) and only draw their content. Everything around it (tabs, close button, ▾ overflow menu, frame, minimum
+  size, touch-layout switchers) follows one set of rules in `crates/framebolt-egui/src/chrome.rs`, so a plugin's
+  panel is handled exactly like a built-in one: names shorten, then become icons, then hide behind ▾ as a group
+  narrows.
 - Panels adapt to their shape: a timeline taller than wide becomes an exposure sheet (frames running down, a column
   per layer), Properties lays its sections out in columns when wide, and Tools balances and enlarges its grid.
 - `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.

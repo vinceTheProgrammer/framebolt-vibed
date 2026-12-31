@@ -202,7 +202,7 @@ impl Skin for Tactile {
         p.add(vgrad(&plate, rgb(0x393A3A), rgb(0x2D2E2E)));
         super::panel_texture(p, plate, &textures(p).crinkle, Vec2::splat(150.0), white(70), scroll);
 
-        let seed = id as u64;
+        let seed = id.seed();
         let closable = super::panel_closable();
         for (k, (c, r)) in bolt_spots(rect, inner).into_iter().enumerate() {
             hex_bolt(p, c, r, rnd(seed, k as u64) * 1.05);

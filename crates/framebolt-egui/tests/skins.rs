@@ -18,10 +18,10 @@ fn switching_skins_live_keeps_controls_working() {
     let shared = Rc::new(RefCell::new(SharedApp::new()));
     let state = shared.clone();
     let mut panels = PanelRegistry::new();
-    panels.register(Box::new(ToolsPanel));
-    panels.register(Box::new(TimelinePanel::default()));
-    panels.register(Box::new(CanvasPanel::default()));
-    panels.register(Box::new(PropertiesPanel));
+    panels.register(Box::new(ToolsPanel)).expect("built-in panel");
+    panels.register(Box::new(TimelinePanel::default())).expect("built-in panel");
+    panels.register(Box::new(CanvasPanel::default())).expect("built-in panel");
+    panels.register(Box::new(PropertiesPanel)).expect("built-in panel");
     let mut dock = desktop::create_dock_state();
     let want = Rc::new(RefCell::new(None));
     let wanted = want.clone();

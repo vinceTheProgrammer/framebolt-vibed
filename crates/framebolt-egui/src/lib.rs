@@ -1,5 +1,6 @@
 pub mod app;
 pub mod callback;
+pub mod chrome;
 pub mod desktop;
 pub mod dialogs;
 pub mod input;

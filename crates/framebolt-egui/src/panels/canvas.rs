@@ -7,7 +7,7 @@ use crate::{
     callback::MyCallback,
     input::{CanvasInteractionState, handle_canvas_input},
     paint::{self, View},
-    panels::{Panel, PanelContext, PanelId, Platform},
+    panels::{Home, Panel, PanelContext, PanelId, PanelSpec, Platform},
     skin,
     tools::ToolState,
     widgets,
@@ -25,12 +25,8 @@ pub struct CanvasPanel {
 }
 
 impl Panel for CanvasPanel {
-    fn id(&self) -> PanelId {
-        PanelId::Canvas
-    }
-
-    fn title(&self) -> &'static str {
-        "Canvas"
+    fn spec(&self) -> PanelSpec {
+        PanelSpec::new(PanelId::CANVAS, "Canvas", icon::FRAME_CORNERS).home(Home::Center).min_size(egui::vec2(120.0, 90.0)).flush()
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {

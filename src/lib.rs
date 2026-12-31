@@ -113,10 +113,10 @@ impl FrameboltApp {
 fn create_panels() -> PanelRegistry {
     let mut panels = PanelRegistry::new();
 
-    panels.register(Box::new(ToolsPanel::default()));
-    panels.register(Box::new(TimelinePanel::default()));
-    panels.register(Box::new(CanvasPanel::default()));
-    panels.register(Box::new(PropertiesPanel));
+    panels.register(Box::new(ToolsPanel::default())).expect("built-in panel");
+    panels.register(Box::new(TimelinePanel::default())).expect("built-in panel");
+    panels.register(Box::new(CanvasPanel::default())).expect("built-in panel");
+    panels.register(Box::new(PropertiesPanel)).expect("built-in panel");
 
     panels
 }

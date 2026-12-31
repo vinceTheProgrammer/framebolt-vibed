@@ -3,7 +3,7 @@ use egui_phosphor::regular as icon;
 use framebolt_document::{Editor, Tool};
 
 use crate::{
-    panels::{Panel, PanelContext, PanelId, tools::tool_size_slider},
+    panels::{Home, Panel, PanelContext, PanelId, PanelSpec, tools::tool_size_slider},
     skin, theme, widgets,
 };
 
@@ -12,12 +12,8 @@ use crate::{
 pub struct PropertiesPanel;
 
 impl Panel for PropertiesPanel {
-    fn id(&self) -> PanelId {
-        PanelId::Properties
-    }
-
-    fn title(&self) -> &'static str {
-        "Properties"
+    fn spec(&self) -> PanelSpec {
+        PanelSpec::new(PanelId::PROPERTIES, "Properties", icon::SLIDERS).home(Home::Right).min_size(egui::vec2(130.0, 100.0))
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
@@ -53,7 +49,7 @@ impl Panel for PropertiesPanel {
                 }
             });
         widgets::scroll_hints(ui, &out, cue, false);
-        skin::set_panel_scroll(ui.ctx(), PanelId::Properties, out.state.offset);
+        skin::set_panel_scroll(ui.ctx(), PanelId::PROPERTIES, out.state.offset);
     }
 }
 
