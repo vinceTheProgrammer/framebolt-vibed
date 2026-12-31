@@ -186,12 +186,17 @@ impl CanvasPanel {
         ui.scope_builder(egui::UiBuilder::new().max_rect(corner).layout(layout), |ui| {
                 ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                 let slot = ui.painter().add(egui::Shape::Noop);
+                // A backing only groups several buttons; the reset-view
+                // button alone sits straight on the canvas. The margin stays,
+                // so it doesn't move when the rotation button joins it.
+                let grouped = self.camera.rotation.abs() > 0.001;
                 let frame = match skin::current() {
                     Some(_) => egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 4)),
-                    None => egui::Frame::new()
+                    None if grouped => egui::Frame::new()
                         .fill(Color32::from_black_alpha(150))
                         .corner_radius(8.0)
                         .inner_margin(4.0),
+                    None => egui::Frame::new().inner_margin(4.0),
                 };
                 let shown = frame.show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -207,7 +212,9 @@ impl CanvasPanel {
                             }
                         });
                     });
-                if let Some(s) = skin::current() {
+                if let Some(s) = skin::current()
+                    && grouped
+                {
                     let plate = s.plate(ui.painter(), shown.response.rect, skin::State::default(), skin::Role::Hud, 6);
                     ui.painter().set(slot, plate);
                 }
