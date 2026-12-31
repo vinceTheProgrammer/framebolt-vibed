@@ -125,6 +125,58 @@ pub fn glow(rect: Rect, radius: f32, color: Color32, blur: f32) -> Shape {
     RectShape::filled(rect, CornerRadius::same(r), color).with_blur_width(blur).into()
 }
 
+/// `poly` (convex) moved outward by `d` along each corner's mitre.
+pub fn offset_polygon(poly: &[Pos2], d: f32) -> Vec<Pos2> {
+    let n = poly.len();
+    let c = poly.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2()) / n as f32;
+    let outward = |a: Pos2, b: Pos2| {
+        let e = (b - a).normalized();
+        let n = vec2(e.y, -e.x);
+        if n.dot(a.lerp(b, 0.5) - c.to_pos2()) < 0.0 { -n } else { n }
+    };
+    (0..n)
+        .map(|i| {
+            let (prev, v, next) = (poly[(i + n - 1) % n], poly[i], poly[(i + 1) % n]);
+            let (n1, n2) = (outward(prev, v), outward(v, next));
+            v + (n1 + n2) / (1.0 + n1.dot(n2)).max(0.2) * d
+        })
+        .collect()
+}
+
+/// A soft shadow (or glow) shaped like the convex polygon `poly` grown by
+/// `grow`, fading out over `blur`. Unlike [`glow`] it follows a rotated shape
+/// instead of filling its bounding box.
+pub fn soft_shadow(poly: &[Pos2], grow: f32, color: Color32, blur: f32) -> Shape {
+    let n = poly.len() as u32;
+    // Don't shrink a small shape inside out.
+    let c = poly.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2()) / n as f32;
+    let reach = poly.iter().map(|p| (p.to_vec2() - c).length()).fold(f32::MAX, f32::min);
+    let inner = (grow - blur * 0.5).max(-reach * 0.5);
+    let steps = 6u32;
+    let mut mesh = Mesh::default();
+    for k in 0..=steps {
+        let t = k as f32 / steps as f32;
+        let ring = offset_polygon(poly, inner + (grow + blur * 0.5 - inner) * t);
+        let s = 1.0 - t;
+        let a = s * s * (3.0 - 2.0 * s);
+        for p in ring {
+            mesh.colored_vertex(p, color.gamma_multiply(a));
+        }
+    }
+    for i in 1..n - 1 {
+        mesh.add_triangle(0, i, i + 1);
+    }
+    for k in 0..steps {
+        let (a, b) = (k * n, (k + 1) * n);
+        for i in 0..n {
+            let j = (i + 1) % n;
+            mesh.add_triangle(a + i, b + i, b + j);
+            mesh.add_triangle(a + i, b + j, a + j);
+        }
+    }
+    Shape::mesh(mesh)
+}
+
 /// A radial falloff, brightest in the middle.
 pub fn pool(center: Pos2, radius: Vec2, color: Color32) -> Shape {
     let mut mesh = Mesh::default();

@@ -67,7 +67,7 @@ impl Panel for TimelinePanel {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext) {
-        let m = Metrics::for_platform(ctx.platform);
+        let mut m = Metrics::for_platform(ctx.platform);
         let editor = &mut ctx.shared.editor;
         editor.clamp();
 
@@ -75,6 +75,10 @@ impl Panel for TimelinePanel {
         ui.add_space(2.0);
 
         let rect = ui.available_rect_before_wrap();
+        if ctx.platform == Platform::Mobile {
+            // Narrow timelines give the grid most of the width; names clip.
+            m.header_w = m.header_w.min((rect.width() * 0.34).max(108.0));
+        }
         if rect.height() < m.ruler_h + 4.0 || rect.width() < m.header_w + 20.0 {
             return;
         }

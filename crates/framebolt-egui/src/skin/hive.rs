@@ -203,22 +203,13 @@ impl Skin for Hive {
         let r = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()];
         p.add(textured(&r, &t.hex_grid, HEX_TILE, Color32::from_rgba_unmultiplied(71, 130, 180, 44)));
         // Brackets instead of a shadow: the paper is mounted, not floating.
-        let b = Rect::from_points(paper).expand(7.0);
-        for (c, sx, sy) in [
-            (b.left_top(), 1.0, 1.0),
-            (b.right_top(), -1.0, 1.0),
-            (b.right_bottom(), -1.0, -1.0),
-            (b.left_bottom(), 1.0, -1.0),
-        ] {
-            p.add(Shape::line(
-                vec![
-                    c + vec2(0.0, 30.0 * sy),
-                    c + vec2(0.0, 9.0 * sy),
-                    c + vec2(5.2 * sx, 0.0),
-                    c + vec2(30.0 * sx, 0.0),
-                ],
-                Stroke::new(2.0_f32, C.accent),
-            ));
+        // They follow the paper's corners when the view is rotated.
+        let b = offset_polygon(paper, 7.0);
+        for i in 0..4 {
+            let c = b[i];
+            let along = |j: usize| (b[j] - c).normalized();
+            let (u, v) = (along((i + 3) % 4), along((i + 1) % 4));
+            p.add(Shape::line(vec![c + u * 30.0, c + u * 9.0, c + v * 5.2, c + v * 30.0], Stroke::new(2.0_f32, C.accent)));
         }
     }
 

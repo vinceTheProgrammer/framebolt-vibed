@@ -284,7 +284,8 @@ impl Skin for Rostrum {
         p.add(vgrad(&all_corners(rect), rgb(0x1C1D1D), rgb(0x101111)));
         p.add(textured(&all_corners(rect), &textures(p).crinkle, Vec2::splat(200.0), white(26)));
         p.add(outline(all_corners(rect).to_vec(), 3.0, black(200)));
-        p.add(glow(Rect::from_points(paper).translate(vec2(0.0, 6.0)), 2.0, black(190), 18.0));
+        let dropped: Vec<Pos2> = paper.iter().map(|q| *q + vec2(0.0, 6.0)).collect();
+        p.add(soft_shadow(&dropped, 0.0, black(190), 18.0));
     }
 
     fn timeline_bg(&self, p: &Painter, rect: Rect, ruler: Rect, headers: Rect) {

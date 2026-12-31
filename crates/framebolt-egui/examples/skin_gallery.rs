@@ -182,6 +182,11 @@ fn main() {
                 if !ready {
                     // Fonts installed now exist from the next frame.
                     skin::select(ctx, index);
+                    // SKIN_GALLERY_PROPERTIES=1 keeps Properties open on a
+                    // narrow touch screen (shown over the canvas).
+                    if std::env::var_os("SKIN_GALLERY_PROPERTIES").is_some() {
+                        mobile::keep_panels(ctx);
+                    }
                     ready = true;
                     return;
                 }
@@ -206,6 +211,30 @@ fn main() {
                 modifiers: egui::Modifiers::NONE,
             });
             harness.run_steps(12);
+        }
+        // SKIN_GALLERY_DRAG=l|r,X0,Y0,X1,Y1 drags with the left or right button
+        // first (a right drag on the canvas rotates the view).
+        let drag = std::env::var("SKIN_GALLERY_DRAG").ok().and_then(|v| {
+            let mut parts = v.split(',');
+            let button = match parts.next()? {
+                "r" => egui::PointerButton::Secondary,
+                _ => egui::PointerButton::Primary,
+            };
+            let n: Vec<f32> = parts.filter_map(|n| n.trim().parse().ok()).collect();
+            (n.len() == 4).then(|| (button, egui::pos2(n[0], n[1]), egui::pos2(n[2], n[3])))
+        });
+        if let Some((button, a, b)) = drag {
+            let press = |pos, pressed| egui::Event::PointerButton { pos, button, pressed, modifiers: Default::default() };
+            harness.event(egui::Event::PointerMoved(a));
+            harness.event(press(a, true));
+            harness.run_steps(2);
+            for i in 1..=10 {
+                harness.event(egui::Event::PointerMoved(a.lerp(b, i as f32 / 10.0)));
+                harness.run_steps(1);
+            }
+            harness.event(press(b, false));
+            harness.event(egui::Event::PointerGone);
+            harness.run_steps(4);
         }
         let suffix = format!(
             "{}{}{}",

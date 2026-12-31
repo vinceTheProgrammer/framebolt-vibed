@@ -1,4 +1,4 @@
-use egui::{Align2, Color32, Sense};
+use egui::{Color32, Sense};
 use egui_phosphor::regular as icon;
 use framebolt_canvas::Camera2D;
 use framebolt_document::glam::Vec2;
@@ -155,6 +155,10 @@ impl CanvasPanel {
             info.push_str("  (hidden)");
         }
         let galley = painter.layout_no_wrap(info, egui::FontId::proportional(12.5), Color32::from_gray(220));
+        // Leave room for the view buttons in the other corner.
+        if galley.size().x + 150.0 > rect.width() {
+            return;
+        }
         let pos = rect.left_top() + egui::vec2(10.0, 10.0);
         let bg = egui::Rect::from_min_size(pos, galley.size()).expand2(egui::vec2(8.0, 4.0));
         let (pos, bg) = match skin::current() {
@@ -175,14 +179,16 @@ impl CanvasPanel {
     /// Reset-view button in the top-right corner.
     fn view_buttons(&mut self, ui: &mut egui::Ui, ctx: &mut PanelContext, rect: egui::Rect) {
         let button = if ctx.platform == Platform::Mobile { 40.0 } else { 28.0 };
-        let inset = if skin::current().is_some() { 18.0 } else { 10.0 };
-        let area_pos = rect.right_top() + egui::vec2(-inset, inset.min(12.0));
-        egui::Area::new(ui.id().with("canvas_hud"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(area_pos)
-            .pivot(Align2::RIGHT_TOP)
-            .constrain_to(rect)
-            .show(ui.ctx(), |ui| {
+        let inset: f32 = if skin::current().is_some() { 18.0 } else { 10.0 };
+        // In the canvas's own layer (not a floating area), so anything shown
+        // over the canvas, like the touch layout's Properties sheet, covers it.
+        let corner = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.top() + inset.min(12.0)),
+            egui::pos2(rect.right() - inset, rect.bottom()),
+        );
+        let layout = egui::Layout::right_to_left(egui::Align::Min);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(corner).layout(layout), |ui| {
+                ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                 let slot = ui.painter().add(egui::Shape::Noop);
                 let frame = match skin::current() {
                     Some(_) => egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 4)),

@@ -212,9 +212,8 @@ impl Skin for Filament {
     fn canvas(&self, p: &Painter, rect: Rect, paper: &[Pos2; 4]) {
         p.rect_filled(rect, 0.0, C.bg);
         // Spill from the light table.
-        let r = Rect::from_points(paper);
-        p.add(glow(r.expand(9.0), 20.0, halo(70), 44.0));
-        p.add(glow(r.expand(2.0), 6.0, Color32::from_rgba_unmultiplied(170, 220, 255, 130), 16.0));
+        p.add(soft_shadow(paper, 9.0, halo(70), 44.0));
+        p.add(soft_shadow(paper, 2.0, Color32::from_rgba_unmultiplied(170, 220, 255, 130), 16.0));
     }
 
     fn timeline_bg(&self, _p: &Painter, _rect: Rect, _ruler: Rect, _headers: Rect) {}
