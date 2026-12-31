@@ -95,28 +95,18 @@ impl Panel for ToolsPanel {
                 }
             };
             let spacing = ui.spacing().item_spacing;
-            if skin::current().is_some_and(|s| s.honeycomb()) {
-                let cells = widgets::honeycomb(ui, Tool::ALL.len(), button, gap, 5);
-                for (tool, rect) in Tool::ALL.into_iter().zip(cells) {
-                    let tip = format!("{} ({})", tool.name(), tool.shortcut());
-                    if widgets::icon_button_at(ui, rect, tool_icon(tool), &tip, editor.tool == tool).clicked() {
-                        editor.tool = tool;
+            ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+            egui::Grid::new("tool_grid")
+                .spacing([gap, gap])
+                .min_col_width(button)
+                .show(ui, |ui| {
+                for (i, tool) in Tool::ALL.into_iter().enumerate() {
+                    show_tool(ui, editor, tool);
+                    if (i + 1) % columns == 0 {
+                        ui.end_row();
                     }
                 }
-            } else {
-                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
-                egui::Grid::new("tool_grid")
-                    .spacing([gap, gap])
-                    .min_col_width(button)
-                    .show(ui, |ui| {
-                    for (i, tool) in Tool::ALL.into_iter().enumerate() {
-                        show_tool(ui, editor, tool);
-                        if (i + 1) % columns == 0 {
-                            ui.end_row();
-                        }
-                    }
-                });
-            }
+            });
             if skin::current().is_some() {
                 ui.spacing_mut().item_spacing = spacing;
             }

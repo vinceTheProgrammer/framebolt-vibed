@@ -566,7 +566,7 @@ impl TimelinePanel {
     }
 }
 
-/// The grid as drawn by a skin. Same geometry as the classic grid above.
+/// The grid as drawn by a skin. Same geometry as the plain (Modern) grid above.
 #[allow(clippy::too_many_arguments)]
 fn paint_skinned(
     ui: &egui::Ui,

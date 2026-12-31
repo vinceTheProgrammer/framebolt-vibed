@@ -39,12 +39,12 @@ fn switching_skins_live_keeps_controls_working() {
         }
     });
 
-    for i in [0, 1, 2, 3, 4, 5, 0, 5, 3, 1] {
+    for i in [0, 1, 0, 1] {
         *want.borrow_mut() = Some(i);
         harness.run_steps(4);
         assert_eq!(skin::index(), i);
         if i == 0 {
-            // Classic buttons are labelled by their icon only.
+            // Modern buttons are labelled by their icon only.
             continue;
         }
         let name = skin::NAMES[i];

@@ -90,17 +90,18 @@ Framebolt is a frame-by-frame vector animation editor.
   Enter play. Right-click the grid for more. Onion skin shows the previous (red) and next (green) keys.
 - **Files**: projects save as `.framebolt` (JSON). File → Export Animation (Ctrl+E) renders MP4 (H.264),
   WebM (VP9) or a PNG sequence through GStreamer; formats whose plugins are missing are greyed out.
-- **Styles**: Rostrum is the default look. View → Style (Menu → Style on the touch layout) switches to another
-  (Classic, Strike, Hive, Cutout, Filament), or start with one: `FRAMEBOLT_SKIN=classic cargo run`. Each is one file in `crates/framebolt-egui/src/skin/`. Render them all with
+- **Styles**: Tactile is the default look; Modern is egui's own, flatter look. Switch with View → Style (Menu → Style
+  on the touch layout), or start with one: `FRAMEBOLT_SKIN=modern cargo run`. Tactile lives in
+  `crates/framebolt-egui/src/skin/tactile.rs`. Render both with
   `cargo run -p framebolt-egui --example skin_gallery -- docs/skins`. Add `SKIN_GALLERY_MOBILE=1` and a size
-  (e.g. `rostrum 844 390`) for the touch layout, `SKIN_GALLERY_SCROLL=X,Y,DY` to scroll the panel at (X, Y) first,
+  (e.g. `tactile 844 390`) for the touch layout, `SKIN_GALLERY_SCROLL=X,Y,DY` to scroll the panel at (X, Y) first,
   `SKIN_GALLERY_DRAG=r,X0,Y0,X1,Y1` to drag first (`r` for the right button, which rotates the canvas), and
   `SKIN_GALLERY_PROPERTIES=1` to keep Properties open on a narrow touch screen, and
   `SKIN_GALLERY_SINGLE=tools|timeline|properties|none` for the one-panel layout. `SKIN_GALLERY_ONLY=timeline` (or
   `tools`, `properties`, `canvas`) renders just that panel at the given size, to check how it fits a shape. `SKIN_GALLERY_FLOAT=timeline` (or
   `tools`, `properties`) pops a panel out into a floating window, and `SKIN_GALLERY_SQUEEZE=left|top` docks the
   tools panel there as small as it goes. `SKIN_GALLERY_CLICK=X,Y` clicks a point.
-- In Rostrum, the bolt with a faint × in a panel's top-right corner closes the panel (desktop only; the touch layouts
+- In Tactile, the bolt with a faint × in a panel's top-right corner closes the panel (desktop only; the touch layouts
   show and hide panels with the top bar's buttons); View > Panels brings it back.
 - Panels adapt to their shape: a timeline taller than wide becomes an exposure sheet (frames running down, a column
   per layer), Properties lays its sections out in columns when wide, and Tools balances and enlarges its grid.

@@ -1,4 +1,4 @@
-//! Rostrum: named after the rostrum camera, the machine animation was shot on.
+//! Tactile: a look you could reach out and touch.
 //!
 //! Crackle-painted steel faceplates held by hex bolts, sprung keycaps, a
 //! mechanical frame counter, embossed label tape and a steel-rule timeline.
@@ -8,7 +8,7 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2, po
 use super::{Exposure, Fonts, Metrics, Palette, Role, Skin, State, display_font, draw::*};
 use crate::panels::PanelId;
 
-pub struct Rostrum;
+pub struct Tactile;
 
 const C: Palette = Palette {
     bg: Color32::from_rgb(14, 14, 14),
@@ -143,7 +143,7 @@ fn all_corners(r: Rect) -> [Pos2; 4] {
     [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
 }
 
-impl Skin for Rostrum {
+impl Skin for Tactile {
     fn palette(&self) -> &'static Palette {
         &C
     }
@@ -356,7 +356,7 @@ impl Skin for Rostrum {
     }
 
     fn exposure(&self, p: &Painter, e: &Exposure) {
-        // The classic shapes, for quick reading: a bar per exposure and a dot
+        // The plain shapes, for quick reading: a bar per exposure and a dot
         // on the keyframe (hollow when its drawing is empty).
         let dim = if e.hidden { 0.4 } else { 1.0 };
         let bar = Rect::from_min_max(e.rect.min + vec2(1.0, 5.0), e.rect.max - vec2(1.0, 5.0));

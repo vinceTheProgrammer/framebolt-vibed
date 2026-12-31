@@ -5,9 +5,9 @@
 //! behaviour. [`current`] returns `None` for the original look, in which case
 //! everything falls back to stock egui widgets.
 //!
-//! Rostrum is the default. Pick another with
-//! `FRAMEBOLT_SKIN=classic|strike|hive|cutout|filament|rostrum` or from
-//! View > Style (Menu > Style on the touch layout).
+//! Tactile is the default; Modern is egui's own look. Pick one with
+//! `FRAMEBOLT_SKIN=modern|tactile` or from View > Style (Menu > Style on the
+//! touch layout).
 
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -19,12 +19,8 @@ use egui::{
 
 use crate::panels::PanelId;
 
-mod cutout;
 pub mod draw;
-mod filament;
-mod hive;
-mod rostrum;
-mod strike;
+mod tactile;
 
 /// Font family used for tabs and section headings.
 pub const DISPLAY: &str = "display";
@@ -171,10 +167,6 @@ pub trait Skin: Sync {
         };
         p.add(draw::outline(outline.to_vec(), w, color));
     }
-    /// Whether tools and palettes tessellate instead of sitting on a grid.
-    fn honeycomb(&self) -> bool {
-        false
-    }
 
     /// Behind and around the paper.
     fn canvas(&self, p: &Painter, rect: Rect, paper: &[Pos2; 4]);
@@ -239,12 +231,12 @@ pub trait Skin: Sync {
 }
 
 /// Every look, in menu order. The first is the original one.
-pub const NAMES: [&str; 6] = ["Classic", "Strike", "Hive", "Cutout", "Filament", "Rostrum"];
+pub const NAMES: [&str; 2] = ["Modern", "Tactile"];
 
-/// The look Framebolt starts with: Rostrum.
-pub const DEFAULT: usize = 5;
+/// The look Framebolt starts with: Tactile.
+pub const DEFAULT: usize = 1;
 
-// Starts as Classic, which needs no fonts installed; `SharedApp::configure_egui`
+// Starts as Modern, which needs no fonts installed; `SharedApp::configure_egui`
 // selects the default (or FRAMEBOLT_SKIN) at startup.
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
@@ -258,11 +250,7 @@ pub fn current() -> Option<&'static dyn Skin> {
 
 fn get(index: usize) -> Option<&'static dyn Skin> {
     Some(match index {
-        1 => &strike::Strike,
-        2 => &hive::Hive,
-        3 => &cutout::Cutout,
-        4 => &filament::Filament,
-        5 => &rostrum::Rostrum,
+        1 => &tactile::Tactile,
         _ => return None,
     })
 }

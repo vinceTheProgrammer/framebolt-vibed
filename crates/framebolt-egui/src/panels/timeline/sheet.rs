@@ -170,7 +170,7 @@ impl TimelinePanel {
                 };
                 match skinned {
                     Some(sk) => sk.exposure_vertical(&cell_painter, &e),
-                    None => classic_exposure(&cell_painter, &e),
+                    None => modern_exposure(&cell_painter, &e),
                 }
             }
         }
@@ -342,8 +342,8 @@ impl TimelinePanel {
     }
 }
 
-/// An exposure on the classic (unskinned) sheet.
-fn classic_exposure(p: &egui::Painter, e: &skin::Exposure) {
+/// An exposure on the Modern (unskinned) sheet.
+fn modern_exposure(p: &egui::Painter, e: &skin::Exposure) {
     let inset = ((e.rect.width() - 26.0) * 0.5).max(5.0);
     let bar = Rect::from_min_max(e.rect.min + vec2(inset, 1.0), e.rect.max - vec2(inset, 1.0));
     let color = if e.current { theme::ACCENT_DIM } else { Color32::from_rgb(64, 67, 76) };
