@@ -13,6 +13,8 @@ use crate::{
     skin, theme, widgets,
 };
 
+mod sheet;
+
 #[derive(Default)]
 pub struct TimelinePanel {
     /// Grid scroll offset in points (x = frames, y = layers).
@@ -21,6 +23,10 @@ pub struct TimelinePanel {
     rename: Option<(u64, String)>,
     /// Frame the playhead was on last time we drew, to follow playback.
     last_frame: usize,
+    /// Scroll offset of the exposure sheet (x = layers, y = frames).
+    sheet_scroll: Vec2,
+    /// Frame the exposure sheet last followed.
+    sheet_frame: usize,
 }
 
 struct Metrics {
@@ -71,10 +77,22 @@ impl Panel for TimelinePanel {
         let editor = &mut ctx.shared.editor;
         editor.clamp();
 
-        toolbar(ui, editor, &m, ctx.platform);
+        // A panel taller than wide shows the frames running down the page,
+        // like an animator's exposure sheet.
+        let size = ui.available_size();
+        let vertical = size.y > size.x;
+
+        toolbar(ui, editor, &m, ctx.platform, vertical);
         ui.add_space(2.0);
 
         let rect = ui.available_rect_before_wrap();
+        if vertical {
+            if rect.height() > 80.0 && rect.width() > 90.0 {
+                ui.allocate_rect(rect, Sense::hover());
+                self.sheet(ui, editor, &m, rect, ctx.platform);
+            }
+            return;
+        }
         if ctx.platform == Platform::Mobile {
             // Narrow timelines give the grid most of the width; names clip.
             m.header_w = m.header_w.min((rect.width() * 0.34).max(108.0));
@@ -87,7 +105,7 @@ impl Panel for TimelinePanel {
     }
 }
 
-fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform) {
+fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform, vertical: bool) {
     let b = m.button;
     let contents = |ui: &mut egui::Ui| {
         ui.spacing_mut().item_spacing.x = skin::current().map_or(3.0, |s| s.metrics().button_gap);
@@ -195,11 +213,13 @@ fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platfo
         {
             editor.duplicate_layer();
         }
+        // On the exposure sheet layers are columns, the top one on the left.
+        let (up, down) = if vertical { (icon::ARROW_LEFT, icon::ARROW_RIGHT) } else { (icon::ARROW_UP, icon::ARROW_DOWN) };
         let top = editor.layer + 1 >= editor.doc.layers.len();
-        if widgets::action_button_enabled(ui, !top, icon::ARROW_UP, "Move layer up", b).clicked() {
+        if widgets::action_button_enabled(ui, !top, up, "Move layer up", b).clicked() {
             editor.move_layer(true);
         }
-        if widgets::action_button_enabled(ui, editor.layer > 0, icon::ARROW_DOWN, "Move layer down", b).clicked() {
+        if widgets::action_button_enabled(ui, editor.layer > 0, down, "Move layer down", b).clicked() {
             editor.move_layer(false);
         }
         let many = editor.doc.layers.len() > 1;

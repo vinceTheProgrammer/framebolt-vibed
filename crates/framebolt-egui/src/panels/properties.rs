@@ -32,16 +32,54 @@ impl Panel for PropertiesPanel {
                     // Room for shadows and glows, and for the corner cuts.
                     ui.set_width((ui.available_width() - 6.0).max(0.0));
                 }
-                tool_section(ui, editor);
-                skin::separator(ui);
-                selection_section(ui, editor);
-                skin::separator(ui);
-                layer_section(ui, editor);
-                skin::separator(ui);
-                document_section(ui, editor);
+                // A wide panel lays the sections out side by side.
+                let columns = section_columns(ui.available_width());
+                if columns == 1 {
+                    sections(ui, editor, &[0, 1, 2, 3]);
+                } else {
+                    let groups: &[&[usize]] = match columns {
+                        2 => &[&[0, 1], &[2, 3]],
+                        3 => &[&[0], &[1, 2], &[3]],
+                        _ => &[&[0], &[1], &[2], &[3]],
+                    };
+                    ui.columns(columns, |cols| {
+                        for (ui, group) in cols.iter_mut().zip(groups) {
+                            // Room between columns for shadows and glows.
+                            ui.set_width((ui.available_width() - 10.0).max(0.0));
+                            // Columns stretch their buttons; keep them their own size.
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| sections(ui, editor, group));
+                        }
+                    });
+                }
             });
         widgets::scroll_hints(ui, &out, cue, false);
         skin::set_panel_scroll(ui.ctx(), PanelId::Properties, out.state.offset);
+    }
+}
+
+/// How many columns of sections fit in `width`.
+fn section_columns(width: f32) -> usize {
+    match width {
+        w if w >= 1120.0 => 4,
+        w if w >= 840.0 => 3,
+        w if w >= 520.0 => 2,
+        _ => 1,
+    }
+}
+
+/// The sections numbered in `which` (tool, selection, layer, document), one
+/// under another.
+fn sections(ui: &mut egui::Ui, editor: &mut Editor, which: &[usize]) {
+    for (i, section) in which.iter().enumerate() {
+        if i > 0 {
+            skin::separator(ui);
+        }
+        match section {
+            0 => tool_section(ui, editor),
+            1 => selection_section(ui, editor),
+            2 => layer_section(ui, editor),
+            _ => document_section(ui, editor),
+        }
     }
 }
 

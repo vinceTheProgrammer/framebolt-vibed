@@ -66,7 +66,21 @@ impl Panel for ToolsPanel {
 
         let out = cue.configure(egui::ScrollArea::vertical()).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            let columns = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, 5);
+            // As many columns as fit, balanced so the last row isn't nearly
+            // empty; then the buttons grow (up to half again) into spare room.
+            let count = Tool::ALL.len();
+            let fit = (((ui.available_width() + gap) / (button + gap)).floor() as usize).clamp(1, count);
+            let rows = count.div_ceil(fit);
+            let columns = count.div_ceil(rows);
+            let across = (ui.available_width() - gap * (columns as f32 - 1.0)) / columns as f32;
+            let down = (available.y - 12.0 - gap * (rows as f32 - 1.0)) / rows as f32;
+            let button = across.min(down).clamp(button, button * 1.5).floor();
+            let show_tool = |ui: &mut egui::Ui, editor: &mut framebolt_document::Editor, tool: Tool| {
+                let tip = format!("{} ({})", tool.name(), tool.shortcut());
+                if widgets::icon_button(ui, tool_icon(tool), &tip, editor.tool == tool, button).clicked() {
+                    editor.tool = tool;
+                }
+            };
             let spacing = ui.spacing().item_spacing;
             if skin::current().is_some_and(|s| s.honeycomb()) {
                 let cells = widgets::honeycomb(ui, Tool::ALL.len(), button, gap, 5);

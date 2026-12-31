@@ -14,7 +14,7 @@ use framebolt_egui::{
     dialogs::Dialog,
     mobile::{self, ShownPanels},
     panels::{
-        PanelId, PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
+        PanelContext, PanelId, PanelLocation, PanelRegistry, Platform, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
     },
     skin,
 };
@@ -172,6 +172,14 @@ fn main() {
             app.shared.editor.select_all();
             app.shared.dialog = Some(Dialog::new_project(&app.shared.editor.doc));
         }
+        // SKIN_GALLERY_ONLY=tools|timeline|properties|canvas renders just that
+        // panel, filling the window, to see how it fits a size and shape.
+        let only = std::env::var("SKIN_GALLERY_ONLY").ok().map(|p| match p.as_str() {
+            "tools" => PanelId::Tools,
+            "properties" => PanelId::Properties,
+            "canvas" => PanelId::Canvas,
+            _ => PanelId::Timeline,
+        });
         let mut ready = false;
         let mut harness = Harness::builder()
             .with_size(size)
@@ -201,7 +209,25 @@ fn main() {
                     ready = true;
                     return;
                 }
-                if touch {
+                if let Some(id) = only {
+                    // One panel filling the window, on its faceplate.
+                    app.shared.begin_frame(ctx);
+                    if touch {
+                        framebolt_egui::theme::apply_touch_spacing(ctx);
+                    }
+                    let fill = skin::current().map_or(ctx.style().visuals.panel_fill, |s| s.palette().bg);
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE.fill(fill).inner_margin(16))
+                        .show(ctx, |ui| {
+                            if let Some(s) = skin::current() {
+                                let c = ui.max_rect();
+                                s.panel(ui.painter(), c.expand(13.0), c.expand(3.0), id, egui::Vec2::ZERO);
+                            }
+                            let platform = if touch { Platform::Mobile } else { Platform::Desktop };
+                            let panel = app.panels.panel_mut(id).unwrap();
+                            panel.ui(ui, &mut PanelContext { platform, panel_location: PanelLocation::Center, shared: &mut app.shared, queue: None });
+                        });
+                } else if touch {
                     mobile::show(ctx, None, &mut app.shared, &mut app.panels, &mut shown);
                 } else {
                     desktop::show(ctx, None, &mut app.shared, &mut app.panels, &mut app.dock);
@@ -253,6 +279,10 @@ fn main() {
             if dialog { "-dialog" } else { "" },
             if scroll.is_some() { "-scrolled" } else { "" }
         );
+        let suffix = match &only {
+            Some(_) => format!("{suffix}-only-{}x{}", size.x, size.y),
+            None => suffix,
+        };
         let path = out.join(format!("{index}-{}{suffix}.png", name.to_lowercase()));
         harness.render().expect("render").save(&path).unwrap();
         println!("{}", path.display());

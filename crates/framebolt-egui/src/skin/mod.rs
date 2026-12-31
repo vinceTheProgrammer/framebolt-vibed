@@ -182,6 +182,30 @@ pub trait Skin: Sync {
     fn cell_cursor(&self, p: &Painter, cell: Rect);
     fn playhead(&self, p: &Painter, x: f32, ruler: Rect, bottom: f32, frame: usize);
     fn layer_header(&self, p: &Painter, rect: Rect, current: bool);
+    /// One exposure on the exposure sheet (the timeline drawn with frames
+    /// running down, when its panel is taller than wide): `e.rect` spans the
+    /// frames top to bottom and `e.cell_w` is one frame's height.
+    fn exposure_vertical(&self, p: &Painter, e: &Exposure) {
+        let c = self.palette();
+        let dim = if e.hidden { 0.4 } else { 1.0 };
+        let inset = ((e.rect.width() - 26.0) * 0.5).max(5.0);
+        let bar = Rect::from_min_max(e.rect.min + vec2(inset, 1.0), e.rect.max - vec2(inset, 1.0));
+        p.rect_filled(bar, 4.0, if e.current { c.accent_dim } else { c.raised }.gamma_multiply(dim));
+        let center = pos2(e.rect.center().x, e.rect.top() + e.cell_w * 0.5);
+        let r = (e.cell_w.min(bar.width()) * 0.3).max(3.0);
+        let marker = if e.current { c.accent } else { c.text }.gamma_multiply(dim);
+        if e.empty {
+            p.circle_stroke(center, r, Stroke::new(1.5_f32, marker));
+        } else {
+            p.circle_filled(center, r, marker);
+        }
+    }
+    /// The exposure sheet's frame-number column. Returns the colour for the
+    /// numbers on it.
+    fn frame_column(&self, p: &Painter, rect: Rect) -> Color32 {
+        p.rect_filled(rect, 0.0, self.palette().panel);
+        self.palette().weak
+    }
     /// Scroll position on the touch layout, drawn in the margin beside a
     /// scrolling panel: a groove (`track`) and the part in view (`handle`).
     fn scroll_slot(&self, p: &Painter, track: Rect, handle: Rect, vertical: bool) {

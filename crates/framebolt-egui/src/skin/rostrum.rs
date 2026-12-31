@@ -360,6 +360,28 @@ impl Skin for Rostrum {
         p.text(window.center(), Align2::CENTER_CENTER, frame, FontId::monospace(12.0), C.accent);
     }
 
+    fn exposure_vertical(&self, p: &Painter, e: &Exposure) {
+        let dim = if e.hidden { 0.4 } else { 1.0 };
+        let inset = ((e.rect.width() - 26.0) * 0.5).max(5.0);
+        let bar = Rect::from_min_max(e.rect.min + vec2(inset, 1.0), e.rect.max - vec2(inset, 1.0));
+        let (top, bottom) = if e.current { (rgb(0x8E4C1C), rgb(0x733C14)) } else { (rgb(0x585955), rgb(0x464744)) };
+        p.add(vgrad(&round_points(bar, 4.0), top.gamma_multiply(dim), bottom.gamma_multiply(dim)));
+        let c = pos2(e.rect.center().x, e.rect.top() + e.cell_w * 0.5);
+        let r = (e.cell_w.min(bar.width()) * 0.3).max(3.0);
+        let marker = if e.current { C.accent } else { rgb(0xD8D5CC) }.gamma_multiply(dim);
+        if e.empty {
+            p.circle_stroke(c, r, Stroke::new(1.5_f32, marker));
+        } else {
+            p.circle_filled(c, r, marker);
+        }
+    }
+
+    fn frame_column(&self, p: &Painter, rect: Rect) -> Color32 {
+        // The steel rule, standing up.
+        p.add(hgrad(rect, rgb(0xA6A7A1), rgb(0x73746F)));
+        rgb(0x2A2A28)
+    }
+
     fn layer_header(&self, p: &Painter, rect: Rect, current: bool) {
         let r = Rect::from_min_max(rect.min + vec2(0.0, 1.5), rect.max - vec2(3.0, 1.5));
         p.add(vgrad(&round_points(r, 3.0), rgb(if current { 0x8A8B86 } else { 0x565755 }), rgb(0x1A1B1A)));
