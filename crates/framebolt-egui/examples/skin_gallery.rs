@@ -175,7 +175,12 @@ fn main() {
             let tab = app.dock.remove_tab(at).unwrap();
             let window = app.dock.add_window(vec![tab]);
             let size = if panel == PanelId::Timeline { egui::vec2(560.0, 240.0) } else { egui::vec2(240.0, 380.0) };
-            app.dock.get_window_state_mut(window).unwrap().set_position(egui::pos2(380.0, 200.0)).set_size(size);
+            // SKIN_GALLERY_FLOAT_AT=X,Y places the window.
+            let at = std::env::var("SKIN_GALLERY_FLOAT_AT").ok().and_then(|v| {
+                let (x, y) = v.split_once(',')?;
+                Some(egui::pos2(x.parse().ok()?, y.parse().ok()?))
+            });
+            app.dock.get_window_state_mut(window).unwrap().set_position(at.unwrap_or(egui::pos2(380.0, 200.0))).set_size(size);
         }
         // SKIN_GALLERY_SQUEEZE=left|top docks the tools panel there, squeezed
         // as small as it goes, to show the least size it keeps.

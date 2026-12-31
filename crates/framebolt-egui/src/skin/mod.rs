@@ -573,6 +573,8 @@ struct PanelTexture {
     texture: egui::TextureHandle,
     tile: Vec2,
     tint: Color32,
+    /// The texture origin it was painted with.
+    origin: Vec2,
 }
 
 thread_local! {
@@ -591,7 +593,7 @@ pub(crate) fn panel_texture(
 ) {
     let shape = p.add(draw::textured_scrolled(&points, texture, tile, tint, scroll));
     PANEL_TEXTURE.with_borrow_mut(|t| {
-        *t = Some(PanelTexture { shape, points, texture: texture.clone(), tile, tint });
+        *t = Some(PanelTexture { shape, points, texture: texture.clone(), tile, tint, origin: draw::texture_origin() });
     });
 }
 
@@ -599,7 +601,10 @@ pub(crate) fn panel_texture(
 /// `scroll`: the content's offset for this frame, known only after it drew.
 pub fn rescroll_panel(p: &Painter, scroll: Vec2) {
     if let Some(t) = PANEL_TEXTURE.take() {
+        let painted_with = draw::texture_origin();
+        draw::set_texture_origin(t.origin);
         p.set(t.shape, draw::textured_scrolled(&t.points, &t.texture, t.tile, t.tint, scroll));
+        draw::set_texture_origin(painted_with);
     }
 }
 

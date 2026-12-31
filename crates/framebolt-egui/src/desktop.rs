@@ -584,6 +584,8 @@ impl TabViewer<'_> {
         // Ignore the body's clip so the faceplate reaches under the tabs.
         let p = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), r.expand(4.0));
         // The app's backdrop first: some skins' panels are see-through.
+        // Textures pinned to the window, so they move with it.
+        skin::draw::set_texture_origin(r.min.to_vec2());
         s.backdrop(&p, r);
         s.panel(&p, r, inner, panel, skin::panel_scroll(ui.ctx(), panel));
         skin::clear_panel_texture();
@@ -599,8 +601,9 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
     type Tab = DockTab;
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut DockTab) {
+        let floating = skin::current().is_some() && self.floating.contains(&tab.panel);
         if let Some(s) = skin::current()
-            && self.floating.contains(&tab.panel)
+            && floating
         {
             self.floating_faceplate(ui, s, tab.panel);
         }
@@ -621,6 +624,10 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
             };
 
             panel.ui(ui, &mut panel_ctx);
+        }
+        if floating {
+            // `floating_faceplate` pinned textures to the window.
+            skin::draw::set_texture_origin(egui::Vec2::ZERO);
         }
     }
 

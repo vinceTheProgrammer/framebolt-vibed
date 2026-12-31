@@ -90,7 +90,10 @@ pub fn handle_canvas_input(
     let primary_down = ui.input(|i| i.pointer.primary_down());
 
     if !interaction.tool_down {
-        let pressed_here = primary_pressed && response.contains_pointer() && !space;
+        // Only a press egui gave the canvas: not one on a widget over it, such
+        // as a floating window's resize grip, which reaches past the window.
+        let claimed = response.is_pointer_button_down_on() || response.clicked();
+        let pressed_here = primary_pressed && claimed && !space;
         if pressed_here
             && let Some(p) = ui
                 .input(|i| i.pointer.press_origin())

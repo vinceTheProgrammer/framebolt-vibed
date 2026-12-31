@@ -291,8 +291,25 @@ pub fn textured(points: &[Pos2], texture: &TextureHandle, tile: Vec2, tint: Colo
     textured_scrolled(points, texture, tile, tint, Vec2::ZERO)
 }
 
+thread_local! {
+    static TEXTURE_ORIGIN: std::cell::Cell<Vec2> = const { std::cell::Cell::new(Vec2::ZERO) };
+}
+
+/// Pin textures painted from now on to `origin` rather than to the screen,
+/// so they move with something that moves (a floating window). Set it back
+/// to zero afterwards.
+pub fn set_texture_origin(origin: Vec2) {
+    TEXTURE_ORIGIN.set(origin);
+}
+
+/// Where textures are pinned (see [`set_texture_origin`]).
+pub fn texture_origin() -> Vec2 {
+    TEXTURE_ORIGIN.get()
+}
+
 /// [`textured`], with the texture moved up and left by `scroll`.
 pub fn textured_scrolled(points: &[Pos2], texture: &TextureHandle, tile: Vec2, tint: Color32, scroll: Vec2) -> Shape {
+    let scroll = scroll - TEXTURE_ORIGIN.get();
     let mut mesh = Mesh::with_texture(texture.id());
     for p in points {
         mesh.vertices.push(egui::epaint::Vertex {
