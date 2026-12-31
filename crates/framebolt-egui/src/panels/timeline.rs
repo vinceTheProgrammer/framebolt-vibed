@@ -101,137 +101,174 @@ impl Panel for TimelinePanel {
     }
 }
 
+/// The toolbar's groups of controls, in order.
+const GROUPS: usize = 3;
+
+/// The timeline's controls in rows: as many whole groups to a row as fit,
+/// wrapping to the next row between groups; a group wider than the panel
+/// wraps within itself.
 fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform, vertical: bool) {
+    let gap = skin::current().map_or(3.0, |s| s.metrics().button_gap);
+    // Each group's width on one line, from when it last drew on one line.
+    let id = ui.id().with("timeline_toolbar_widths");
+    let mut widths = ui.ctx().data(|d| d.get_temp::<[f32; GROUPS]>(id)).unwrap_or_default();
+    let available = ui.available_width();
+    let sep = 12.0 + 2.0 * gap;
+    // Skinned rows start a little in (see below).
+    let lead = if skin::current().is_some() { 5.0 + gap } else { 0.0 };
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(gap, gap + 2.0);
+        let mut g = 0;
+        while g < GROUPS {
+            let mut row = vec![g];
+            let mut used = lead + widths[g];
+            while g + 1 < GROUPS && used + sep + widths[g + 1] <= available {
+                g += 1;
+                used += sep + widths[g];
+                row.push(g);
+            }
+            g += 1;
+            ui.horizontal(|ui| {
+                if skin::current().is_some() {
+                    // Slanted and tilted buttons overhang their box a little.
+                    ui.add_space(5.0);
+                }
+                for (k, &group) in row.iter().enumerate() {
+                    if k > 0 {
+                        skin::separator(ui);
+                    }
+                    if widths[group] > ui.available_width() {
+                        ui.horizontal_wrapped(|ui| toolbar_group(ui, editor, m, platform, vertical, group));
+                    } else {
+                        let r = ui.horizontal(|ui| toolbar_group(ui, editor, m, platform, vertical, group));
+                        widths[group] = r.response.rect.width();
+                    }
+                }
+            });
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(id, widths));
+}
+
+/// One group of the toolbar: 0 playback, 1 keyframes, 2 layers.
+fn toolbar_group(ui: &mut egui::Ui, editor: &mut Editor, m: &Metrics, platform: Platform, vertical: bool, group: usize) {
     let b = m.button;
-    let contents = |ui: &mut egui::Ui| {
-        ui.spacing_mut().item_spacing.x = skin::current().map_or(3.0, |s| s.metrics().button_gap);
-        if skin::current().is_some() {
-            // Slanted and tilted buttons overhang their box a little.
-            ui.add_space(5.0);
-        }
-
-        if widgets::action_button(ui, icon::SKIP_BACK, "First frame", b).clicked() {
-            editor.playing = false;
-            editor.set_frame(0);
-        }
-        if widgets::action_button(ui, icon::CARET_DOUBLE_LEFT, "Previous keyframe", b).clicked() {
-            editor.playing = false;
-            let prev = editor
-                .current_layer()
-                .keys
-                .range(..editor.frame)
-                .next_back()
-                .map(|(k, _)| *k);
-            if let Some(k) = prev {
-                editor.set_frame(k);
+    match group {
+        0 => {
+if widgets::action_button(ui, icon::SKIP_BACK, "First frame", b).clicked() {
+                editor.playing = false;
+                editor.set_frame(0);
             }
-        }
-        if widgets::action_button(ui, icon::CARET_LEFT, "Previous frame (,)", b).clicked() {
-            editor.playing = false;
-            editor.step_frame(false);
-        }
-        let play = if editor.playing { icon::PAUSE } else { icon::PLAY };
-        if widgets::icon_button(ui, play, "Play / pause (Enter)", editor.playing, b).clicked() {
-            editor.toggle_playback();
-        }
-        if widgets::action_button(ui, icon::CARET_RIGHT, "Next frame (.)", b).clicked() {
-            editor.playing = false;
-            editor.step_frame(true);
-        }
-        if widgets::action_button(ui, icon::CARET_DOUBLE_RIGHT, "Next keyframe", b).clicked() {
-            editor.playing = false;
-            if let Some(k) = editor.current_layer().next_key(editor.frame)
-                && k < editor.doc.frame_count
-            {
-                editor.set_frame(k);
+            if widgets::action_button(ui, icon::CARET_DOUBLE_LEFT, "Previous keyframe", b).clicked() {
+                editor.playing = false;
+                let prev = editor
+                    .current_layer()
+                    .keys
+                    .range(..editor.frame)
+                    .next_back()
+                    .map(|(k, _)| *k);
+                if let Some(k) = prev {
+                    editor.set_frame(k);
+                }
             }
-        }
-        if widgets::action_button(ui, icon::SKIP_FORWARD, "Last frame", b).clicked() {
-            editor.playing = false;
-            editor.set_frame(editor.doc.frame_count - 1);
-        }
-        if widgets::icon_button(ui, icon::REPEAT, "Loop playback", editor.looping, b).clicked() {
-            editor.looping = !editor.looping;
-        }
-
-        if skin::current().is_some() {
-            ui.add_space(6.0);
-        }
-        if !skin::current().is_some_and(|s| s.counter(ui, editor.frame + 1, editor.doc.frame_count)) {
-            ui.label(
-                egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
-                    .monospace(),
-            );
-        }
-        if platform == Platform::Desktop {
-            let mut fps = editor.doc.fps;
+            if widgets::action_button(ui, icon::CARET_LEFT, "Previous frame (,)", b).clicked() {
+                editor.playing = false;
+                editor.step_frame(false);
+            }
+            let play = if editor.playing { icon::PAUSE } else { icon::PLAY };
+            if widgets::icon_button(ui, play, "Play / pause (Enter)", editor.playing, b).clicked() {
+                editor.toggle_playback();
+            }
+            if widgets::action_button(ui, icon::CARET_RIGHT, "Next frame (.)", b).clicked() {
+                editor.playing = false;
+                editor.step_frame(true);
+            }
+            if widgets::action_button(ui, icon::CARET_DOUBLE_RIGHT, "Next keyframe", b).clicked() {
+                editor.playing = false;
+                if let Some(k) = editor.current_layer().next_key(editor.frame)
+                    && k < editor.doc.frame_count
+                {
+                    editor.set_frame(k);
+                }
+            }
+            if widgets::action_button(ui, icon::SKIP_FORWARD, "Last frame", b).clicked() {
+                editor.playing = false;
+                editor.set_frame(editor.doc.frame_count - 1);
+            }
+            if widgets::icon_button(ui, icon::REPEAT, "Loop playback", editor.looping, b).clicked() {
+                editor.looping = !editor.looping;
+            }
+            
             if skin::current().is_some() {
                 ui.add_space(6.0);
             }
-            if skin::drag_value(ui, egui::DragValue::new(&mut fps).range(1..=120).suffix(" fps"))
-                .changed()
-            {
-                editor.checkpoint();
-                editor.doc.fps = fps;
+            if !skin::current().is_some_and(|s| s.counter(ui, editor.frame + 1, editor.doc.frame_count)) {
+                ui.label(
+                    egui::RichText::new(format!("{:>3} / {}", editor.frame + 1, editor.doc.frame_count))
+                        .monospace(),
+                );
+            }
+            if platform == Platform::Desktop {
+                let mut fps = editor.doc.fps;
+                if skin::current().is_some() {
+                    ui.add_space(6.0);
+                }
+                if skin::drag_value(ui, egui::DragValue::new(&mut fps).range(1..=120).suffix(" fps"))
+                    .changed()
+                {
+                    editor.checkpoint();
+                    editor.doc.fps = fps;
+                }
             }
         }
-
-        skin::separator(ui);
-        let editable = editor.layer_editable();
-        if widgets::action_button_enabled(ui, editable, icon::DIAMOND, "New blank keyframe (F6)", b).clicked() {
-            editor.insert_blank_key();
+        1 => {
+let editable = editor.layer_editable();
+            if widgets::action_button_enabled(ui, editable, icon::DIAMOND, "New blank keyframe (F6)", b).clicked() {
+                editor.insert_blank_key();
+            }
+            if widgets::action_button_enabled(ui, editable, icon::COPY, "Duplicate keyframe (Shift+F6)", b).clicked() {
+                editor.duplicate_key();
+            }
+            let is_key = editor.current_layer().is_key(editor.frame);
+            if widgets::action_button_enabled(ui, editable && is_key, icon::X, "Clear keyframe", b).clicked() {
+                editor.clear_key();
+            }
+            if widgets::action_button(ui, icon::PLUS_SQUARE, "Insert frame after this one (F5)", b).clicked() {
+                editor.insert_frame();
+            }
+            if widgets::action_button_enabled(ui, editor.doc.frame_count > 1, icon::MINUS_SQUARE, "Delete this frame", b)
+                .clicked()
+            {
+                editor.delete_frame();
+            }
+            if widgets::icon_button(ui, icon::GHOST, "Onion skin", editor.onion_skin, b).clicked() {
+                editor.onion_skin = !editor.onion_skin;
+            }
         }
-        if widgets::action_button_enabled(ui, editable, icon::COPY, "Duplicate keyframe (Shift+F6)", b).clicked() {
-            editor.duplicate_key();
+        _ => {
+if widgets::action_button(ui, icon::STACK_PLUS, "New layer", b).clicked() {
+                editor.add_layer();
+            }
+            if platform == Platform::Desktop
+                && widgets::action_button(ui, icon::STACK, "Duplicate layer", b).clicked()
+            {
+                editor.duplicate_layer();
+            }
+            // On the exposure sheet layers are columns, the top one on the left.
+            let (up, down) = if vertical { (icon::ARROW_LEFT, icon::ARROW_RIGHT) } else { (icon::ARROW_UP, icon::ARROW_DOWN) };
+            let top = editor.layer + 1 >= editor.doc.layers.len();
+            if widgets::action_button_enabled(ui, !top, up, "Move layer up", b).clicked() {
+                editor.move_layer(true);
+            }
+            if widgets::action_button_enabled(ui, editor.layer > 0, down, "Move layer down", b).clicked() {
+                editor.move_layer(false);
+            }
+            let many = editor.doc.layers.len() > 1;
+            if widgets::action_button_enabled(ui, many, icon::TRASH, "Delete layer", b).clicked() {
+                editor.remove_layer(editor.layer);
+            }
         }
-        let is_key = editor.current_layer().is_key(editor.frame);
-        if widgets::action_button_enabled(ui, editable && is_key, icon::X, "Clear keyframe", b).clicked() {
-            editor.clear_key();
-        }
-        if widgets::action_button(ui, icon::PLUS_SQUARE, "Insert frame after this one (F5)", b).clicked() {
-            editor.insert_frame();
-        }
-        if widgets::action_button_enabled(ui, editor.doc.frame_count > 1, icon::MINUS_SQUARE, "Delete this frame", b)
-            .clicked()
-        {
-            editor.delete_frame();
-        }
-        if widgets::icon_button(ui, icon::GHOST, "Onion skin", editor.onion_skin, b).clicked() {
-            editor.onion_skin = !editor.onion_skin;
-        }
-
-        skin::separator(ui);
-        if widgets::action_button(ui, icon::STACK_PLUS, "New layer", b).clicked() {
-            editor.add_layer();
-        }
-        if platform == Platform::Desktop
-            && widgets::action_button(ui, icon::STACK, "Duplicate layer", b).clicked()
-        {
-            editor.duplicate_layer();
-        }
-        // On the exposure sheet layers are columns, the top one on the left.
-        let (up, down) = if vertical { (icon::ARROW_LEFT, icon::ARROW_RIGHT) } else { (icon::ARROW_UP, icon::ARROW_DOWN) };
-        let top = editor.layer + 1 >= editor.doc.layers.len();
-        if widgets::action_button_enabled(ui, !top, up, "Move layer up", b).clicked() {
-            editor.move_layer(true);
-        }
-        if widgets::action_button_enabled(ui, editor.layer > 0, down, "Move layer down", b).clicked() {
-            editor.move_layer(false);
-        }
-        let many = editor.doc.layers.len() > 1;
-        if widgets::action_button_enabled(ui, many, icon::TRASH, "Delete layer", b).clicked() {
-            editor.remove_layer(editor.layer);
-        }
-    };
-
-    // No bar (it would cost a row of height); the scroll cue shows there is
-    // more. Its slot goes in the margin above, as the grid is below.
-    let cue = widgets::ScrollCue::for_platform(platform);
-    let out = egui::ScrollArea::horizontal()
-        .id_salt("timeline_toolbar")
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .show(ui, |ui| ui.horizontal(contents));
-    widgets::scroll_hints(ui, &out, cue, true);
+    }
 }
 
 impl TimelinePanel {
