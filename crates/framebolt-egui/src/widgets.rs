@@ -321,7 +321,12 @@ pub fn show_scroll_cue(
                 let along = |p: f32, q: f32| if axis == 1 { egui::Rect::from_x_y_ranges((across - q)..=(across + q), p..=p) } else { egui::Rect::from_x_y_ranges(p..=p, (across - q)..=(across + q)) };
                 let track = along(a, thickness * 0.5).union(along(b, thickness * 0.5));
                 let span = b - a;
-                let len = (span * view.size()[axis] / content[axis]).clamp(22.0, span);
+                // A panel squeezed this small has no room for a slot.
+                if span < 12.0 {
+                    return;
+                }
+                // The slider is at least 22 long, unless the slot is shorter.
+                let len = (span * view.size()[axis] / content[axis]).clamp(22.0_f32.min(span), span);
                 let travel = (span - len).max(1.0);
                 let resp = ui.interact(
                     along(a, reach).union(along(b, reach)),
