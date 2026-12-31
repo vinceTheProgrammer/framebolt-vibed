@@ -101,8 +101,8 @@ Framebolt is a frame-by-frame vector animation editor.
   `tools`, `properties`, `canvas`) renders just that panel at the given size, to check how it fits a shape. `SKIN_GALLERY_FLOAT=timeline` (or
   `tools`, `properties`) pops a panel out into a floating window, and `SKIN_GALLERY_SQUEEZE=left|top` docks the
   tools panel there as small as it goes. `SKIN_GALLERY_CLICK=X,Y` clicks a point.
-- In Tactile, the bolt with a faint × in a panel's top-right corner closes the panel (desktop only; the touch layouts
-  show and hide panels with the top bar's buttons); View > Panels brings it back.
+- On desktop, a panel closes with the × on its tab (Modern) or the bolt with a faint × in its top-right corner
+  (Tactile); View > Panels brings it back. The touch layouts show and hide panels with the top bar's buttons instead.
 - Panels adapt to their shape: a timeline taller than wide becomes an exposure sheet (frames running down, a column
   per layer), Properties lays its sections out in columns when wide, and Tools balances and enlarges its grid.
 - `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.

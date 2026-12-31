@@ -52,7 +52,7 @@ impl Panel for CanvasPanel {
         let camera_before = (self.camera.position, self.camera.zoom, self.camera.rotation);
 
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 15, 18));
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(26, 27, 31));
 
         handle_canvas_input(
             ui,

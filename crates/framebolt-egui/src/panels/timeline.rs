@@ -381,7 +381,7 @@ impl TimelinePanel {
             }
 
             let current_row = li == editor.layer;
-            let row_bg = if current_row { Color32::from_rgb(34, 36, 42) } else { Color32::from_rgb(25, 26, 30) };
+            let row_bg = if current_row { Color32::from_rgb(48, 50, 57) } else { Color32::from_rgb(37, 39, 44) };
             cell_painter.rect_filled(row_rect, 0.0, row_bg);
 
             // Every 5th frame gets a slightly lighter column.
@@ -394,7 +394,7 @@ impl TimelinePanel {
 
             // Exposure bars and key markers.
             let dim = !layer.visible;
-            let bar = if current_row { theme::ACCENT_DIM } else { Color32::from_rgb(64, 67, 76) };
+            let bar = if current_row { theme::ACCENT_DIM } else { Color32::from_rgb(78, 82, 92) };
             let bar = if dim { bar.gamma_multiply(0.4) } else { bar };
             for (&key, drawing) in &layer.keys {
                 if key >= frames {
@@ -420,7 +420,7 @@ impl TimelinePanel {
 
             cell_painter.line_segment(
                 [pos2(cells.left(), y + m.row_h), pos2(end_x, y + m.row_h)],
-                Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)),
+                Stroke::new(1.0_f32, Color32::from_rgb(28, 29, 33)),
             );
         }
 
@@ -469,7 +469,7 @@ impl TimelinePanel {
             if let Some(s) = skinned {
                 s.layer_header(&painter, row_rect, current);
             } else if current {
-                painter.rect_filled(row_rect, 0.0, Color32::from_rgb(44, 46, 54));
+                painter.rect_filled(row_rect, 0.0, Color32::from_rgb(58, 61, 69));
                 painter.rect_filled(
                     Rect::from_min_size(row_rect.min, vec2(3.0, m.row_h)),
                     0.0,
@@ -556,13 +556,13 @@ impl TimelinePanel {
             }
             painter.line_segment(
                 [pos2(area.left(), y + m.row_h), pos2(area.right(), y + m.row_h)],
-                Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)),
+                Stroke::new(1.0_f32, Color32::from_rgb(28, 29, 33)),
             );
         }
         if skinned.is_some() {
             return;
         }
-        painter.line_segment([area.right_top(), area.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(16, 17, 20)));
+        painter.line_segment([area.right_top(), area.right_bottom()], Stroke::new(1.0_f32, Color32::from_rgb(28, 29, 33)));
     }
 }
 

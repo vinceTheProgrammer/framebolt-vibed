@@ -1,4 +1,4 @@
-//! Framebolt's look: a dark, low-contrast chrome so the artwork stands out,
+//! Framebolt's Modern look: a dark (but not black), low-contrast chrome so the artwork stands out,
 //! with one warm accent colour.
 
 use crate::skin;
@@ -7,10 +7,10 @@ use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals
 pub const ACCENT: Color32 = Color32::from_rgb(255, 176, 46);
 pub const ACCENT_DIM: Color32 = Color32::from_rgb(120, 84, 26);
 
-const BG_0: Color32 = Color32::from_rgb(18, 19, 22);
-const BG_1: Color32 = Color32::from_rgb(27, 28, 32);
-const BG_2: Color32 = Color32::from_rgb(36, 38, 43);
-const BG_3: Color32 = Color32::from_rgb(48, 50, 57);
+const BG_0: Color32 = Color32::from_rgb(30, 31, 35);
+const BG_1: Color32 = Color32::from_rgb(40, 42, 47);
+const BG_2: Color32 = Color32::from_rgb(51, 53, 60);
+const BG_3: Color32 = Color32::from_rgb(64, 67, 75);
 const TEXT: Color32 = Color32::from_rgb(214, 216, 222);
 
 pub fn apply(ctx: &egui::Context, skin: Option<&dyn skin::Skin>) {

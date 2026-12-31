@@ -67,6 +67,9 @@ pub fn show(
     style.tab_bar.fill_tab_bar = false;
     style.tab.tab_body.inner_margin = egui::Margin::same(6);
     style.tab.active.text_color = theme::ACCENT;
+    // A quiet ×, brighter under the pointer.
+    style.buttons.close_tab_color = egui::Color32::from_gray(130);
+    style.buttons.close_tab_active_color = egui::Color32::from_gray(235);
     if let Some(s) = skin::current() {
         skin_dock(&mut style, s);
         keep_minimum_sizes(ctx, dock_state, style.separator.width);
@@ -270,7 +273,9 @@ fn keep_minimum_sizes(ctx: &egui::Context, dock_state: &mut DockState<DockTab>, 
 fn dock_area(dock_state: &mut DockState<DockTab>, style: egui_dock::Style) -> DockArea<'_, DockTab> {
     DockArea::new(dock_state)
         .style(style)
-        .show_close_buttons(false)
+        // Modern closes panels with the dock's own × on each tab; Tactile
+        // with the bolt on its faceplate.
+        .show_close_buttons(skin::current().is_none())
         .show_leaf_close_all_buttons(false)
         .show_leaf_collapse_buttons(false)
 }
@@ -763,7 +768,8 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
     }
 
     fn is_closeable(&self, _tab: &DockTab) -> bool {
-        false
+        // View > Panels brings a closed panel back.
+        skin::current().is_none()
     }
 
     fn scroll_bars(&self, _tab: &DockTab) -> [bool; 2] {

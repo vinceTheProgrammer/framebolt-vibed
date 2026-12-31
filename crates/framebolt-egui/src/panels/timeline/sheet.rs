@@ -151,7 +151,7 @@ impl TimelinePanel {
             match skinned {
                 Some(sk) => sk.row(&cell_painter, column, current),
                 None => {
-                    let bg = if current { Color32::from_rgb(34, 36, 42) } else { Color32::from_rgb(25, 26, 30) };
+                    let bg = if current { Color32::from_rgb(48, 50, 57) } else { Color32::from_rgb(37, 39, 44) };
                     cell_painter.rect_filled(column, 0.0, bg);
                 }
             }
@@ -260,7 +260,7 @@ impl TimelinePanel {
             match skinned {
                 Some(sk) => sk.layer_header(&painter, plate, current),
                 None if current => {
-                    painter.rect_filled(plate, 3.0, Color32::from_rgb(44, 46, 54));
+                    painter.rect_filled(plate, 3.0, Color32::from_rgb(58, 61, 69));
                     painter.rect_filled(Rect::from_min_size(pos2(plate.left(), plate.bottom() - 3.0), vec2(plate.width(), 3.0)), 0.0, theme::ACCENT);
                 }
                 None => {}
@@ -346,7 +346,7 @@ impl TimelinePanel {
 fn modern_exposure(p: &egui::Painter, e: &skin::Exposure) {
     let inset = ((e.rect.width() - 26.0) * 0.5).max(5.0);
     let bar = Rect::from_min_max(e.rect.min + vec2(inset, 1.0), e.rect.max - vec2(inset, 1.0));
-    let color = if e.current { theme::ACCENT_DIM } else { Color32::from_rgb(64, 67, 76) };
+    let color = if e.current { theme::ACCENT_DIM } else { Color32::from_rgb(78, 82, 92) };
     p.rect_filled(bar, 4.0, if e.hidden { color.gamma_multiply(0.4) } else { color });
     let c = pos2(e.rect.center().x, e.rect.top() + e.cell_w * 0.5);
     let r = (e.cell_w.min(bar.width()) * 0.3).max(3.0);
