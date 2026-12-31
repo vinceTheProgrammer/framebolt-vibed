@@ -99,7 +99,9 @@ Framebolt is a frame-by-frame vector animation editor.
   `SKIN_GALLERY_SINGLE=tools|timeline|properties|none` for the one-panel layout. `SKIN_GALLERY_ONLY=timeline` (or
   `tools`, `properties`, `canvas`) renders just that panel at the given size, to check how it fits a shape. `SKIN_GALLERY_FLOAT=timeline` (or
   `tools`, `properties`) pops a panel out into a floating window, and `SKIN_GALLERY_SQUEEZE=left|top` docks the
-  tools panel there as small as it goes.
+  tools panel there as small as it goes. `SKIN_GALLERY_CLICK=X,Y` clicks a point.
+- In Rostrum, the bolt with a faint × in a panel's top-right corner closes the panel; on desktop, View > Panels brings
+  it back, and on touch screens the top bar's panel buttons do.
 - Panels adapt to their shape: a timeline taller than wide becomes an exposure sheet (frames running down, a column
   per layer), Properties lays its sections out in columns when wide, and Tools balances and enlarges its grid.
 - `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.

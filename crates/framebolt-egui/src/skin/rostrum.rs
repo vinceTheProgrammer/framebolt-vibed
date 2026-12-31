@@ -40,6 +40,43 @@ fn hex_bolt(p: &Painter, c: Pos2, r: f32, turn: f32) {
     p.add(vgrad(&hex(r * 0.55), rgb(0x6E6F6B), rgb(0x8D8E89)));
 }
 
+/// The cross slots of a screw head, set square to the screen so they read as
+/// a faint ×: the panel's close button. Brighter under the pointer.
+fn close_slots(p: &Painter, c: Pos2, r: f32) {
+    let hover = p.ctx().pointer_hover_pos().is_some_and(|q| {
+        q.distance(c) <= r + 4.0 && p.ctx().layer_id_at(q) == Some(p.layer_id())
+    });
+    let arm = r * 0.62;
+    let width = (r * 0.2).max(0.8);
+    for d in [vec2(arm, arm), vec2(arm, -arm)] {
+        let d = d * std::f32::consts::FRAC_1_SQRT_2;
+        // The slot's lit lower lip, then the slot itself.
+        p.line_segment([c - d + vec2(0.0, 0.7), c + d + vec2(0.0, 0.7)], Stroke::new(width, white(if hover { 60 } else { 26 })));
+        let slot = if hover { mix(C.accent, Color32::BLACK, 0.3) } else { black(115) };
+        p.line_segment([c - d, c + d], Stroke::new(width, slot));
+    }
+}
+
+/// Where the bolts go on a panel's frame: `rect` the faceplate, `inner` the
+/// plate. The top-right bolt comes first.
+fn bolt_spots(rect: Rect, inner: Rect) -> Vec<(Pos2, f32)> {
+    let (left, right) = (inner.left() - rect.left(), rect.right() - inner.right());
+    let (top, bottom) = (inner.top() - rect.top(), rect.bottom() - inner.bottom());
+    if top > 20.0 {
+        // Desktop: one bolt in the tab strip, clear of the label tape.
+        vec![(pos2(rect.right() - 12.0, rect.top() + 15.0), 5.0)]
+    } else {
+        // Touch layout: a bolt in each corner of the frame.
+        let r = (left.min(right).min(top).min(bottom) * 0.5 - 2.4).clamp(2.2, 5.0);
+        vec![
+            (pos2(rect.right() - right * 0.5, rect.top() + top * 0.5), r),
+            (pos2(rect.left() + left * 0.5, rect.top() + top * 0.5), r),
+            (pos2(rect.left() + left * 0.5, rect.bottom() - bottom * 0.5), r),
+            (pos2(rect.right() - right * 0.5, rect.bottom() - bottom * 0.5), r),
+        ]
+    }
+}
+
 /// A recess milled into the plate.
 fn well(rect: Rect, radius: f32, base: Color32) -> Shape {
     let lip = round_points(rect.expand(1.0), radius + 1.0);
@@ -150,24 +187,17 @@ impl Skin for Rostrum {
         super::panel_texture(p, plate, &textures(p).crinkle, Vec2::splat(150.0), white(70), scroll);
 
         let seed = id as u64;
-        let (left, right) = (inner.left() - rect.left(), rect.right() - inner.right());
-        let (top, bottom) = (inner.top() - rect.top(), rect.bottom() - inner.bottom());
-        let bolts = if top > 20.0 {
-            // Desktop: one bolt in the tab strip, clear of the label tape.
-            vec![(pos2(rect.right() - 12.0, rect.top() + 15.0), 5.0)]
-        } else {
-            // Touch layout: a bolt in each corner of the frame.
-            let r = (left.min(right).min(top).min(bottom) * 0.5 - 2.4).clamp(2.2, 5.0);
-            vec![
-                (pos2(rect.left() + left * 0.5, rect.top() + top * 0.5), r),
-                (pos2(rect.right() - right * 0.5, rect.top() + top * 0.5), r),
-                (pos2(rect.left() + left * 0.5, rect.bottom() - bottom * 0.5), r),
-                (pos2(rect.right() - right * 0.5, rect.bottom() - bottom * 0.5), r),
-            ]
-        };
-        for (k, (c, r)) in bolts.into_iter().enumerate() {
+        let closable = super::panel_closable();
+        for (k, (c, r)) in bolt_spots(rect, inner).into_iter().enumerate() {
             hex_bolt(p, c, r, rnd(seed, k as u64) * 1.05);
+            if k == 0 && closable {
+                close_slots(p, c, r);
+            }
         }
+    }
+
+    fn close_button(&self, rect: Rect, inner: Rect) -> Option<(Pos2, f32)> {
+        bolt_spots(rect, inner).first().copied()
     }
 
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool) {

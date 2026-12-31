@@ -309,6 +309,19 @@ fn main() {
             harness.event(egui::Event::PointerGone);
             harness.run_steps(4);
         }
+        // SKIN_GALLERY_CLICK=X,Y clicks there (pressed for one frame).
+        if let Some(at) = std::env::var("SKIN_GALLERY_CLICK").ok().and_then(|v| {
+            let (x, y) = v.split_once(',')?;
+            Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+        }) {
+            let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            harness.event(egui::Event::PointerMoved(at));
+            harness.run_steps(1);
+            harness.event(press(true));
+            harness.run_steps(1);
+            harness.event(press(false));
+            harness.run_steps(4);
+        }
         let suffix = format!(
             "{}{}{}",
             if touch { "-mobile" } else { "" },

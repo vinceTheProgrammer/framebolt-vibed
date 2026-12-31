@@ -66,7 +66,16 @@ fn show_panel(
             // The content has scrolled for this frame by now.
             skin::rescroll_panel(ui.painter(), skin::panel_scroll(ui.ctx(), id));
         }
+        let content = ui.max_rect();
+        if skinned.is_some() && skin::close_button(ui, content.expand(INSET), content.expand(PLATE_PAD), id) {
+            ui.ctx().data_mut(|d| d.insert_temp(close_request_id(), id));
+        }
     }
+}
+
+/// Where [`show_panel`] leaves the panel whose close button was clicked.
+fn close_request_id() -> egui::Id {
+    egui::Id::new("mobile_close_panel")
 }
 
 pub fn show(
@@ -224,6 +233,20 @@ pub fn show(
                     show_panel(ui, panels, PanelId::Properties, shared, queue, PanelLocation::Right)
                 });
             });
+    }
+
+    let closed = ctx.data_mut(|d| {
+        let id = d.get_temp::<PanelId>(close_request_id());
+        d.remove::<PanelId>(close_request_id());
+        id
+    });
+    if let Some(id) = closed {
+        match id {
+            PanelId::Tools => shown.left = false,
+            PanelId::Properties => shown.right = false,
+            PanelId::Timeline => shown.bottom = false,
+            PanelId::Canvas => {}
+        }
     }
 
     dialogs::show(ctx, shared);
@@ -488,7 +511,10 @@ fn section(
         // Folded, the switcher sits on the plate; open, it sits on the frame.
         let inner = content.unwrap_or(strip);
         let scroll = if open.is_some() { skin::panel_scroll(ui.ctx(), id) } else { egui::Vec2::ZERO };
+        // Folded, there is no panel to close.
+        skin::set_panel_closable(open.is_some());
         s.panel(ui.painter(), full.expand(INSET), inner.expand(PLATE_PAD), id, scroll);
+        skin::set_panel_closable(true);
     }
 
     // The switcher.
@@ -530,6 +556,10 @@ fn section(
         });
         if skin::current().is_some() {
             skin::rescroll_panel(ui.painter(), skin::panel_scroll(ui.ctx(), panel_id));
+        }
+        // Closing the open panel folds the section.
+        if skin::close_button(ui, full.expand(INSET), content.expand(PLATE_PAD), panel_id) {
+            set_section_panel(ui.ctx(), None);
         }
     }
 }

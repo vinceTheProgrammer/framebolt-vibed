@@ -79,11 +79,7 @@ pub fn show(
                 {
                     // The content draws later, so this is last frame's offset.
                     let r = leaf.rect;
-                    let tab_h = s.metrics().tab_h;
-                    let inner = egui::Rect::from_min_max(
-                        egui::pos2(r.left() + 7.0, r.top() + tab_h + 1.0),
-                        egui::pos2(r.right() - 7.0, r.bottom() - 5.0),
-                    );
+                    let inner = faceplate_inner(r, s.metrics().tab_h);
                     s.panel(ui.painter(), r, inner, tab.panel, skin::panel_scroll(ctx, tab.panel));
                 }
             }
@@ -104,8 +100,23 @@ pub fn show(
             visuals.window_stroke = egui::Stroke::NONE;
             visuals.window_shadow = egui::Shadow::NONE;
             ui.style_mut().spacing.window_margin = egui::Margin::ZERO;
-            let mut viewer = TabViewer { shared, queue, panels, active, floating, tabs: Vec::new() };
+            let mut viewer = TabViewer { shared, queue, panels, active, floating, tabs: Vec::new(), close: Vec::new() };
             dock_area(dock_state, style).show_inside(ui, &mut viewer);
+            // Close buttons on the docked faceplates, checked last so they
+            // win over the dock's tab bar under them.
+            let tab_h = s.metrics().tab_h;
+            let mut close = viewer.close;
+            for node in dock_state.main_surface().iter() {
+                if let egui_dock::Node::Leaf(leaf) = node
+                    && let Some(tab) = leaf.tabs.get(leaf.active.0)
+                    && skin::close_button(ui, leaf.rect, faceplate_inner(leaf.rect, tab_h), tab.panel)
+                {
+                    close.push(tab.panel);
+                }
+            }
+            for panel in close {
+                close_panel(dock_state, panel);
+            }
         });
         dialogs::show(ctx, shared);
         return;
@@ -121,10 +132,40 @@ pub fn show(
                 active: Vec::new(),
                 floating: Vec::new(),
                 tabs: Vec::new(),
+                close: Vec::new(),
             },
         );
 
     dialogs::show(ctx, shared);
+}
+
+/// The plate inside a docked panel's faceplate, `r` being its tab group.
+fn faceplate_inner(r: egui::Rect, tab_h: f32) -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(r.left() + 7.0, r.top() + tab_h + 1.0), egui::pos2(r.right() - 7.0, r.bottom() - 5.0))
+}
+
+/// Take a panel out of the dock; View > Panels brings it back.
+fn close_panel(dock_state: &mut DockState<DockTab>, panel: PanelId) {
+    if let Some(at) = dock_state.find_tab_from(|t| t.panel == panel) {
+        dock_state.remove_tab(at);
+    }
+}
+
+/// Put a closed panel back, along the side it starts on.
+fn open_panel(dock_state: &mut DockState<DockTab>, panel: PanelId) {
+    let tab = DockTab { panel };
+    let tree = dock_state.main_surface_mut();
+    if tree.is_empty() {
+        *tree = egui_dock::Tree::new(vec![tab]);
+        return;
+    }
+    let root = NodeIndex::root();
+    match panel {
+        PanelId::Tools => drop(tree.split_left(root, 0.12, vec![tab])),
+        PanelId::Properties => drop(tree.split_right(root, 0.80, vec![tab])),
+        PanelId::Timeline => drop(tree.split_below(root, 0.70, vec![tab])),
+        PanelId::Canvas => tree.push_to_first_leaf(tab),
+    }
 }
 
 /// The least width (or height, when `vertical`) a docked panel may be
@@ -453,6 +494,23 @@ fn show_menu_bar(ctx: &egui::Context, shared: &mut SharedApp, dock_state: &mut D
                     *dock_state = create_dock_state();
                     ui.close();
                 }
+                ui.menu_button("Panels", |ui| {
+                    for (panel, name) in [
+                        (PanelId::Tools, "Tools"),
+                        (PanelId::Canvas, "Canvas"),
+                        (PanelId::Properties, "Properties"),
+                        (PanelId::Timeline, "Timeline"),
+                    ] {
+                        let mut open = dock_state.find_tab_from(|t| t.panel == panel).is_some();
+                        if ui.checkbox(&mut open, name).changed() {
+                            if open {
+                                open_panel(dock_state, panel);
+                            } else {
+                                close_panel(dock_state, panel);
+                            }
+                        }
+                    }
+                });
                 ui.separator();
                 ui.menu_button("Style", |ui| {
                     for (i, name) in skin::NAMES.into_iter().enumerate() {
@@ -559,6 +617,8 @@ struct TabViewer<'a> {
     active: Vec<PanelId>,
     /// Panels in floating windows (only filled in for skins).
     floating: Vec<PanelId>,
+    /// Panels whose close button was clicked this frame.
+    close: Vec<PanelId>,
     /// The skin's tabs drawn so far this frame, to draw again on top of a
     /// floating panel's faceplate: (rect, title, active, hovered).
     tabs: Vec<(egui::Rect, String, bool, bool)>,
@@ -568,7 +628,7 @@ impl TabViewer<'_> {
     /// Paint the faceplate of a panel in a floating window, behind its
     /// content, and its tabs again on top. On the main surface the faceplates
     /// are painted before the dock area; a window would cover them.
-    fn floating_faceplate(&self, ui: &mut egui::Ui, s: &dyn skin::Skin, panel: PanelId) {
+    fn floating_faceplate(&self, ui: &mut egui::Ui, s: &dyn skin::Skin, panel: PanelId) -> (egui::Rect, egui::Rect) {
         let m = s.metrics();
         let margin = if panel == PanelId::Canvas {
             egui::Margin { left: 6, right: 6, top: 4, bottom: 7 }
@@ -594,6 +654,7 @@ impl TabViewer<'_> {
                 s.tab(&p.with_clip_rect(rect.expand2(egui::vec2(24.0, 4.0))), *rect, title, *active, *hovered);
             }
         }
+        (r, inner)
     }
 }
 
@@ -602,10 +663,11 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut DockTab) {
         let floating = skin::current().is_some() && self.floating.contains(&tab.panel);
+        let mut faceplate = None;
         if let Some(s) = skin::current()
             && floating
         {
-            self.floating_faceplate(ui, s, tab.panel);
+            faceplate = Some(self.floating_faceplate(ui, s, tab.panel));
         }
         let body = ui.max_rect();
         ui.ctx().data_mut(|d| d.insert_temp(body_rect_id(tab.panel), body));
@@ -628,6 +690,11 @@ impl<'a> egui_dock::TabViewer for TabViewer<'a> {
         if floating {
             // `floating_faceplate` pinned textures to the window.
             skin::draw::set_texture_origin(egui::Vec2::ZERO);
+        }
+        if let Some((r, inner)) = faceplate
+            && skin::close_button(ui, r, inner, tab.panel)
+        {
+            self.close.push(tab.panel);
         }
     }
 

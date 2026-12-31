@@ -123,6 +123,14 @@ pub trait Skin: Sync {
     fn panel(&self, p: &Painter, rect: Rect, inner: Rect, id: PanelId, scroll: Vec2);
     fn tab(&self, p: &Painter, rect: Rect, title: &str, active: bool, hover: bool);
 
+    /// Where a panel's close button sits on the faceplate [`Skin::panel`]
+    /// draws for `rect` and `inner`, as a circle (centre, radius), if this
+    /// skin has one. [`Skin::panel`] draws it unless
+    /// [`set_panel_closable`] said otherwise.
+    fn close_button(&self, _rect: Rect, _inner: Rect) -> Option<(Pos2, f32)> {
+        None
+    }
+
     /// The body of a button, field or readout.
     fn plate(&self, p: &Painter, rect: Rect, st: State, role: Role, seed: u64) -> Shape;
     fn icon_color(&self, st: State) -> Color32 {
@@ -558,6 +566,38 @@ fn panel_scroll_id(id: PanelId) -> egui::Id {
 /// Record how far `id`'s content is scrolled, for its faceplate texture.
 pub fn set_panel_scroll(ctx: &egui::Context, id: PanelId, offset: Vec2) {
     ctx.data_mut(|d| d.insert_temp(panel_scroll_id(id), offset));
+}
+
+thread_local! {
+    static PANEL_CLOSABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Whether the next faceplates drawn get a close button (see
+/// [`Skin::close_button`]). Set it back to true afterwards.
+pub fn set_panel_closable(closable: bool) {
+    PANEL_CLOSABLE.set(closable);
+}
+
+pub(crate) fn panel_closable() -> bool {
+    PANEL_CLOSABLE.get()
+}
+
+/// The close button on the faceplate drawn for `rect` and `inner`: true when
+/// it was clicked. Call after the panel's content, so the button wins over
+/// anything under it.
+pub fn close_button(ui: &mut egui::Ui, rect: Rect, inner: Rect, id: PanelId) -> bool {
+    let Some((c, r)) = current().and_then(|s| s.close_button(rect, inner)) else { return false };
+    // A little bigger than the bolt, but clear of the scroll slots beside it.
+    let reach = r + 4.0;
+    // The bolt is on the frame, outside the clip of the panel's content.
+    let hit = Rect::from_center_size(c, Vec2::splat(reach * 2.0));
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(hit));
+    ui.set_clip_rect(hit);
+    let resp = ui
+        .interact(hit, egui::Id::new(("close_panel", id)), egui::Sense::click())
+        .on_hover_text("Close panel")
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    resp.clicked()
 }
 
 /// How far `id`'s content was scrolled when it last drew.
