@@ -44,6 +44,19 @@ impl Panel for ToolsPanel {
 
         // A short, wide panel becomes a horizontal toolbar.
         let horizontal = available.y < button * 2.5 && available.x > available.y;
+
+        // The least room the tools need: one column of buttons when the
+        // panel is tall, one row when it's wide, plus a scroll bar if they
+        // don't all fit. The desktop dock keeps the panel at least this big.
+        let n = Tool::ALL.len() as f32;
+        let bar = if cue == widgets::ScrollCue::Bar { ui.spacing().scroll.allocated_width() } else { 0.0 };
+        let column = 4.0 + n * button + (n - 1.0) * gap;
+        let row = n * button + (n - 1.0) * ui.spacing().item_spacing.x;
+        let least = egui::vec2(
+            button + if column > available.y { bar } else { 0.0 },
+            button + if row > available.x { bar } else { 0.0 },
+        );
+        ui.ctx().data_mut(|d| d.insert_temp(least_size_id(), least));
         let show_tool = |ui: &mut egui::Ui, editor: &mut framebolt_document::Editor, tool: Tool| {
             let tip = format!("{} ({})", tool.name(), tool.shortcut());
             if widgets::icon_button(ui, tool_icon(tool), &tip, editor.tool == tool, button).clicked() {
@@ -111,6 +124,12 @@ impl Panel for ToolsPanel {
         widgets::scroll_hints(ui, &out, cue, false);
         skin::set_panel_scroll(ui.ctx(), PanelId::Tools, out.state.offset);
     }
+}
+
+/// Where the tools panel leaves the least room its content needs: the width
+/// of one column (x) and the height of one row (y).
+pub fn least_size_id() -> egui::Id {
+    egui::Id::new("tools_least_size")
 }
 
 /// Brush width or eraser radius, whichever the current tool uses.

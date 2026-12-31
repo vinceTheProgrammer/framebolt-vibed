@@ -163,6 +163,33 @@ fn main() {
             panels,
             dock: desktop::create_dock_state(),
         };
+        // SKIN_GALLERY_FLOAT=tools|timeline|properties pops that panel out
+        // into a floating window.
+        if let Ok(name) = std::env::var("SKIN_GALLERY_FLOAT") {
+            let panel = match name.as_str() {
+                "tools" => PanelId::Tools,
+                "properties" => PanelId::Properties,
+                _ => PanelId::Timeline,
+            };
+            let at = app.dock.find_tab_from(|t| t.panel == panel).unwrap();
+            let tab = app.dock.remove_tab(at).unwrap();
+            let window = app.dock.add_window(vec![tab]);
+            let size = if panel == PanelId::Timeline { egui::vec2(560.0, 240.0) } else { egui::vec2(240.0, 380.0) };
+            app.dock.get_window_state_mut(window).unwrap().set_position(egui::pos2(380.0, 200.0)).set_size(size);
+        }
+        // SKIN_GALLERY_SQUEEZE=left|top docks the tools panel there, squeezed
+        // as small as it goes, to show the least size it keeps.
+        if let Ok(side) = std::env::var("SKIN_GALLERY_SQUEEZE") {
+            let at = app.dock.find_tab_from(|t| t.panel == PanelId::Tools).unwrap();
+            let tab = app.dock.remove_tab(at).unwrap();
+            let canvas = app.dock.find_tab_from(|t| t.panel == PanelId::Canvas).unwrap().1;
+            let surface = app.dock.main_surface_mut();
+            if side == "top" {
+                surface.split_above(canvas, 0.001, vec![tab]);
+            } else {
+                surface.split_left(canvas, 0.001, vec![tab]);
+            }
+        }
         // SKIN_GALLERY_DIALOG=1 shows the selection tools and a dialog.
         let dialog = std::env::var_os("SKIN_GALLERY_DIALOG").is_some();
         let touch = std::env::var_os("SKIN_GALLERY_MOBILE").is_some();
@@ -205,6 +232,10 @@ fn main() {
                             "none" => None,
                             _ => Some(PanelId::Tools),
                         });
+                    }
+                    // A squeezed panel stays squeezed: skip the starting layout.
+                    if std::env::var_os("SKIN_GALLERY_SQUEEZE").is_some() {
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::new("dock_laid_out"), true));
                     }
                     ready = true;
                     return;
