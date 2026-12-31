@@ -29,10 +29,11 @@ impl Default for FrameboltApp {
 
 impl FrameboltApp {
     pub fn new() -> Self {
-        // FRAMEBOLT_UI=mobile|desktop overrides the platform default, which
-        // makes it easy to try the touch layout on a desktop.
+        // FRAMEBOLT_UI=mobile|single|desktop overrides the platform default,
+        // which makes it easy to try the touch layout on a desktop. `single`
+        // is the touch layout showing one panel at a time.
         let ui_mode = match std::env::var("FRAMEBOLT_UI").as_deref() {
-            Ok("mobile") => UiMode::Mobile,
+            Ok("mobile" | "single") => UiMode::Mobile,
             Ok("desktop") => UiMode::Desktop,
             _ if cfg!(any(target_os = "android", target_os = "ios")) => UiMode::Mobile,
             _ => UiMode::Desktop,

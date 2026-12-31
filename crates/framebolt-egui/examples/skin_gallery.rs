@@ -14,7 +14,7 @@ use framebolt_egui::{
     dialogs::Dialog,
     mobile::{self, ShownPanels},
     panels::{
-        PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
+        PanelId, PanelRegistry, canvas::CanvasPanel, properties::PropertiesPanel, timeline::TimelinePanel, tools::ToolsPanel,
     },
     skin,
 };
@@ -186,6 +186,17 @@ fn main() {
                     // narrow touch screen (shown over the canvas).
                     if std::env::var_os("SKIN_GALLERY_PROPERTIES").is_some() {
                         mobile::keep_panels(ctx);
+                    }
+                    // SKIN_GALLERY_SINGLE=tools|timeline|properties|none shows the
+                    // touch layout's one-panel arrangement with that panel open.
+                    if let Ok(open) = std::env::var("SKIN_GALLERY_SINGLE") {
+                        mobile::set_single_panel(ctx, true);
+                        mobile::set_section_panel(ctx, match open.as_str() {
+                            "timeline" => Some(PanelId::Timeline),
+                            "properties" => Some(PanelId::Properties),
+                            "none" => None,
+                            _ => Some(PanelId::Tools),
+                        });
                     }
                     ready = true;
                     return;

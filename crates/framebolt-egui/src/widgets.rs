@@ -22,6 +22,26 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str, selected: bool, size:
     .on_hover_text(tooltip)
 }
 
+/// A button with an icon and a name, that can show a selected state.
+pub fn labelled_button(ui: &mut Ui, icon: &str, label: &str, selected: bool, size: Vec2) -> Response {
+    let Some(s) = skin::current() else {
+        return ui.add_sized(size, egui::Button::selectable(selected, format!("{icon}  {label}")));
+    };
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label));
+    if ui.is_rect_visible(rect) {
+        let state = skin::State { on: selected, ..skin::state(&response) };
+        let p = ui.painter();
+        p.add(s.plate(p, rect, state, skin::Role::Tool, skin::draw::seed_of(label)));
+        let color = s.icon_color(state);
+        let text = format!("{icon}  {label}");
+        let font = egui::FontId::proportional((size.y * 0.36).clamp(12.0, 16.0));
+        p.text(rect.center() + s.icon_offset(state), egui::Align2::CENTER_CENTER, text, font, color);
+    }
+    response
+}
+
 /// An icon button at a fixed place, for layouts egui has no container for.
 pub fn icon_button_at(ui: &mut Ui, rect: egui::Rect, icon: &str, tooltip: &str, selected: bool) -> Response {
     let response = ui.interact(rect, ui.id().with(("icon_at", icon)), Sense::click());

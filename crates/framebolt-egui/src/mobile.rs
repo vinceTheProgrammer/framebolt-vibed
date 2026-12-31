@@ -99,6 +99,14 @@ pub fn show(
         if compact {
             shown.right = false;
         }
+        if std::env::var("FRAMEBOLT_UI").as_deref() == Ok("single") {
+            set_single_panel(ctx, true);
+        }
+    }
+    if single_panel(ctx) {
+        show_single(ctx, queue, shared, panels, compact);
+        dialogs::show(ctx, shared);
+        return;
     }
     // A short screen (a small phone in landscape) gets slimmer bars too.
     let short = h < 420.0;
@@ -112,7 +120,7 @@ pub fn show(
             if let Some(s) = skin::current() {
                 s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(8.0, 0.0)), true);
             }
-            top_bar(ui, shared, shown, bar, compact)
+            top_bar(ui, shared, Some(shown), bar, compact)
         })
         .response
         .rect;
@@ -244,9 +252,10 @@ fn top_bar_button(width: f32, compact: bool) -> f32 {
     ((width - 16.0 - 16.0 - 7.0 * 4.0) / 7.0).clamp(32.0, BUTTON)
 }
 
-/// File actions, undo and panel toggles. A `compact` bar moves delete,
-/// onion skin and the frame counter into the menu.
-fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels, button: f32, compact: bool) {
+/// File actions, undo and panel toggles (with `shown`; the single-panel
+/// arrangement has none). A `compact` bar moves delete, onion skin and the
+/// frame counter into the menu.
+fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: Option<&mut ShownPanels>, button: f32, compact: bool) {
     ui.horizontal_centered(|ui| {
         if compact {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -282,6 +291,17 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels, b
                 }
             }
             ui.separator();
+            ui.menu_button(format!("{}  Layout", icon::LAYOUT), |ui| {
+                let single = single_panel(ui.ctx());
+                if ui.radio(!single, "All panels").clicked() {
+                    set_single_panel(ui.ctx(), false);
+                    ui.close();
+                }
+                if ui.radio(single, "One panel (experimental)").clicked() {
+                    set_single_panel(ui.ctx(), true);
+                    ui.close();
+                }
+            });
             ui.menu_button(format!("{}  Style", icon::PALETTE), |ui| {
                 for (i, name) in skin::NAMES.into_iter().enumerate() {
                     if ui.radio(skin::index() == i, name).clicked() {
@@ -304,15 +324,17 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels, b
             editor.delete_selection();
         }
 
-        crate::skin::separator(ui);
-        if widgets::icon_button(ui, icon::TOOLBOX, "Tools", shown.left, button).clicked() {
-            shown.left = !shown.left;
-        }
-        if widgets::icon_button(ui, icon::FILM_STRIP, "Timeline", shown.bottom, button).clicked() {
-            shown.bottom = !shown.bottom;
-        }
-        if widgets::icon_button(ui, icon::SLIDERS, "Properties", shown.right, button).clicked() {
-            shown.right = !shown.right;
+        if let Some(shown) = shown {
+            crate::skin::separator(ui);
+            if widgets::icon_button(ui, icon::TOOLBOX, "Tools", shown.left, button).clicked() {
+                shown.left = !shown.left;
+            }
+            if widgets::icon_button(ui, icon::FILM_STRIP, "Timeline", shown.bottom, button).clicked() {
+                shown.bottom = !shown.bottom;
+            }
+            if widgets::icon_button(ui, icon::SLIDERS, "Properties", shown.right, button).clicked() {
+                shown.right = !shown.right;
+            }
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -333,4 +355,181 @@ fn top_bar(ui: &mut egui::Ui, shared: &mut SharedApp, shown: &mut ShownPanels, b
             }
         });
     });
+}
+
+// ----- One panel ------------------------------------------------------------
+//
+// An experimental arrangement for tiny screens: the canvas gets the screen,
+// and one section (below it in portrait, beside it in landscape) shows a
+// single panel at a time, picked from a switcher. Picking the open panel
+// again folds the section down to just the switcher.
+
+/// The panels the single section can show, in switcher order.
+const SECTION_PANELS: [(PanelId, &str, &str); 3] = [
+    (PanelId::Tools, icon::TOOLBOX, "Tools"),
+    (PanelId::Timeline, icon::FILM_STRIP, "Timeline"),
+    (PanelId::Properties, icon::SLIDERS, "Properties"),
+];
+
+fn single_id() -> egui::Id {
+    egui::Id::new("framebolt_touch_single")
+}
+
+/// Whether the touch layout shows one panel at a time beside the canvas.
+pub fn single_panel(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(single_id()).unwrap_or(false))
+}
+
+pub fn set_single_panel(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(single_id(), on));
+}
+
+fn section_id() -> egui::Id {
+    egui::Id::new("framebolt_touch_section")
+}
+
+/// The panel open in the single section, or `None` while it is folded.
+pub fn section_panel(ctx: &egui::Context) -> Option<PanelId> {
+    ctx.data(|d| d.get_temp::<Option<PanelId>>(section_id())).unwrap_or(Some(PanelId::Tools))
+}
+
+pub fn set_section_panel(ctx: &egui::Context, panel: Option<PanelId>) {
+    ctx.data_mut(|d| d.insert_temp(section_id(), panel));
+}
+
+fn show_single(ctx: &egui::Context, queue: Option<&Queue>, shared: &mut SharedApp, panels: &mut PanelRegistry, compact: bool) {
+    let skinned = skin::current();
+    let screen = ctx.content_rect();
+    let (w, h) = (screen.width(), screen.height());
+    let short = h < 420.0;
+    let bar = top_bar_button(w, compact).min(if short { 36.0 } else { BUTTON });
+    let mut top = egui::TopBottomPanel::top("mobile_top_bar").exact_height(bar + 12.0);
+    if skinned.is_some() {
+        top = top.frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0))).show_separator_line(false);
+    }
+    top.show(ctx, |ui| {
+        if let Some(s) = skin::current() {
+            s.bar(ui.painter(), ui.max_rect().expand2(egui::vec2(8.0, 0.0)), true);
+        }
+        top_bar(ui, shared, None, bar, compact)
+    });
+
+    let portrait = h >= w;
+    let open = section_panel(ctx);
+    let extra = if skinned.is_some() { 2.0 * (GAP + INSET) } else { 16.0 };
+    let switch = bar;
+    let frame = panel_frame().unwrap_or_else(|| {
+        egui::Frame::NONE.fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::same(8))
+    });
+    let body = |ui: &mut egui::Ui, panels: &mut PanelRegistry, shared: &mut SharedApp| {
+        section(ui, panels, shared, queue, open, switch, portrait);
+    };
+    if portrait {
+        // Below the canvas, at least as tall as the switcher.
+        let folded = switch + extra;
+        let mut panel = egui::TopBottomPanel::bottom("single_section").frame(frame).show_separator_line(false);
+        panel = match open {
+            Some(_) => panel
+                .resizable(true)
+                .default_height((h * 0.4).clamp(200.0, 380.0))
+                .min_height(folded + 90.0)
+                .max_height(h * 0.6),
+            None => panel.resizable(false).exact_height(folded),
+        };
+        panel.show(ctx, |ui| body(ui, panels, shared));
+    } else {
+        // Beside the canvas. Folded, the switcher stands upright.
+        let folded = switch + extra;
+        let mut panel = egui::SidePanel::right("single_section").frame(frame).show_separator_line(false);
+        panel = match open {
+            Some(_) => panel
+                .resizable(true)
+                .default_width((w * 0.4).clamp(220.0, 380.0))
+                .min_width(200.0)
+                .max_width(w * 0.55),
+            None => panel.resizable(false).exact_width(folded),
+        };
+        panel.show(ctx, |ui| body(ui, panels, shared));
+    }
+
+    let mut frame = egui::Frame::NONE;
+    if let Some(s) = skinned {
+        frame = frame.fill(s.palette().bg).inner_margin(egui::Margin::same(GAP as i8));
+    }
+    egui::CentralPanel::default()
+        .frame(frame)
+        .show(ctx, |ui| show_panel(ui, panels, PanelId::Canvas, shared, queue, PanelLocation::Center));
+}
+
+/// The single section: the switcher along the top of its faceplate (or down
+/// it, when folded beside the canvas), and the open panel below.
+fn section(
+    ui: &mut egui::Ui,
+    panels: &mut PanelRegistry,
+    shared: &mut SharedApp,
+    queue: Option<&Queue>,
+    open: Option<PanelId>,
+    switch: f32,
+    portrait: bool,
+) {
+    let full = ui.max_rect();
+    let upright = open.is_none() && !portrait;
+    let content = open.map(|_| egui::Rect::from_min_max(egui::pos2(full.left(), full.top() + switch + 8.0), full.max));
+    // Open, the frame's bolt sits at the right end of the switcher's row.
+    let bolt_room = if open.is_some() { 10.0 } else { 0.0 };
+    let strip = if upright {
+        full
+    } else {
+        egui::Rect::from_min_size(full.min, egui::vec2(full.width() - bolt_room, switch))
+    };
+    let id = open.unwrap_or(PanelId::Tools);
+    skin::clear_panel_texture();
+    if let Some(s) = skin::current() {
+        // Folded, the switcher sits on the plate; open, it sits on the frame.
+        let inner = content.unwrap_or(strip);
+        let scroll = if open.is_some() { skin::panel_scroll(ui.ctx(), id) } else { egui::Vec2::ZERO };
+        s.panel(ui.painter(), full.expand(INSET), inner.expand(PLATE_PAD), id, scroll);
+    }
+
+    // The switcher.
+    let layout = if upright {
+        egui::Layout::top_down(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.scope_builder(egui::UiBuilder::new().max_rect(strip).layout(layout), |ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        // Labels too, when there is room for them.
+        let labelled = !upright && strip.width() >= 300.0;
+        for (panel, glyph, name) in SECTION_PANELS {
+            let selected = open == Some(panel);
+            let clicked = if labelled {
+                let width = (strip.width() - 12.0) / 3.0;
+                widgets::labelled_button(ui, glyph, name, selected, egui::vec2(width, switch)).clicked()
+            } else {
+                widgets::icon_button(ui, glyph, name, selected, switch).clicked()
+            };
+            if clicked {
+                set_section_panel(ui.ctx(), if selected { None } else { Some(panel) });
+            }
+        }
+    });
+
+    if let (Some(panel_id), Some(content)) = (open, content)
+        && let Some(panel) = panels.panel_mut(panel_id)
+    {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+            ui.set_clip_rect(content.expand(INSET).intersect(ui.clip_rect()));
+            let mut panel_ctx = PanelContext {
+                platform: Platform::Mobile,
+                shared,
+                panel_location: if portrait { PanelLocation::Bottom } else { PanelLocation::Right },
+                queue,
+            };
+            panel.ui(ui, &mut panel_ctx);
+        });
+        if skin::current().is_some() {
+            skin::rescroll_panel(ui.painter(), skin::panel_scroll(ui.ctx(), panel_id));
+        }
+    }
 }

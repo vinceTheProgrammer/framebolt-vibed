@@ -95,8 +95,12 @@ Framebolt is a frame-by-frame vector animation editor.
   `cargo run -p framebolt-egui --example skin_gallery -- docs/skins`. Add `SKIN_GALLERY_MOBILE=1` and a size
   (e.g. `rostrum 844 390`) for the touch layout, `SKIN_GALLERY_SCROLL=X,Y,DY` to scroll the panel at (X, Y) first,
   `SKIN_GALLERY_DRAG=r,X0,Y0,X1,Y1` to drag first (`r` for the right button, which rotates the canvas), and
-  `SKIN_GALLERY_PROPERTIES=1` to keep Properties open on a narrow touch screen.
+  `SKIN_GALLERY_PROPERTIES=1` to keep Properties open on a narrow touch screen, and
+  `SKIN_GALLERY_SINGLE=tools|timeline|properties|none` for the one-panel layout.
 - `FRAMEBOLT_UI=mobile cargo run` previews the touch layout on desktop.
+- `FRAMEBOLT_UI=single cargo run` previews the experimental one-panel touch layout for tiny screens: the canvas plus one
+  section (below it in portrait, beside it in landscape) whose switcher picks Tools, Timeline or Properties; picking the
+  open one again folds the section. On a device, switch with Menu → Layout.
 
 # Mobile
 
